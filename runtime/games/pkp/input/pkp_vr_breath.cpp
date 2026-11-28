@@ -2,9 +2,8 @@
 // Experimental breath-noise gesture. It detects sustained turbulent mic noise,
 // not the direction of airflow.
 #include "input/pkp_vr_breath.h"
-#include "core/pkp_settings.h"
 #include "core/pkp_player_pose.h"
-#include "render/pkp_vr_camera.h"
+#include "core/pkp_settings.h"
 #include "input/pkp_play.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/audio_capture.h"
@@ -15,6 +14,7 @@
 #include "nxrt/text.h"
 #include "nxrt/xr.h"
 #include "render/pkp_vr_avatar.h"
+#include "render/pkp_vr_camera.h"
 #include "render/pkp_vr_handset.h"
 #include "ui/pkp_menu.h"
 #include <algorithm>
@@ -23,12 +23,49 @@
 #include <cmath>
 namespace nxrt::games::pkp {
 namespace {
+// Voicing repeats at a pitch period; turbulent inhalation is mostly aperiodic.
+// Compare 20 ms windows over 50-400 Hz, after removing each window's DC offset.
+struct SpeechGate {
+    std::array<float, 640> history{};
+    unsigned filled = 0, voiced_samples = 0, veto_samples = 0;
+    bool update(const float* block, size_t count, bool loud) {
+        std::move(history.begin() + count, history.end(), history.begin());
+        std::copy_n(block, count, history.end() - count);
+        filled = std::min<unsigned>(640, filled + static_cast<unsigned>(count));
+        bool periodic = false;
+        if (loud && filled == history.size()) {
+            float a = 0, aa = 0;
+            for (size_t i = 320; i < 640; ++i) {
+                a += history[i];
+                aa += history[i] * history[i];
+            }
+            aa = std::max(0.f, aa - a * a / 320.f);
+            for (size_t lag = 40; lag <= 320 && !periodic; lag += 2) {
+                float b = 0, bb = 0, ab = 0;
+                for (size_t i = 320; i < 640; ++i) {
+                    const float y = history[i - lag];
+                    b += y;
+                    bb += y * y;
+                    ab += history[i] * y;
+                }
+                bb = std::max(0.f, bb - b * b / 320.f);
+                ab -= a * b / 320.f;
+                periodic = ab > 0 && aa * bb > 1e-18f && ab * ab > .72f * .72f * aa * bb;
+            }
+        }
+        voiced_samples = periodic ? std::min<unsigned>(640, voiced_samples + static_cast<unsigned>(count)) : 0;
+        // Require 40 ms of voicing; veto adjacent consonants and short word gaps.
+        veto_samples = voiced_samples >= 640 ? 7200 : veto_samples - std::min<unsigned>(veto_samples, count);
+        return veto_samples != 0;
+    }
+};
 struct State {
     bool open = false, held = false, armed = true, notified = false;
-    uint64_t base=0;
+    uint64_t base = 0;
     uint64_t checked = 0, last_data = 0, last_noise = 0, start = 0, cooldown = 0;
     float floor = .003f, previous = 0;
-    unsigned run = 0, calibration_samples = 0, calibration_blocks = 0;
+    SpeechGate speech;
+    unsigned quiet_samples = 0, run = 0, calibration_samples = 0, calibration_blocks = 0;
     std::array<float, 64> calibration{};
 } g;
 std::atomic<bool> g_playing{false};
@@ -37,6 +74,8 @@ void stop() {
     g.open = g.held = false;
     g.run = 0;
     g.previous = 0;
+    g.speech = {};
+    g.quiet_samples = 0;
 }
 void frame(bool playing, double, play::GameFrame*) { g_playing = playing; }
 void game_frame(::Ctx*) {
@@ -87,6 +126,10 @@ void game_frame(::Ctx*) {
         g.held = false;
         g.run = 0;
         g.last_noise = 0;
+        g.speech = {};
+        g.previous = 0;
+        g.quiet_samples = 0;
+        g.armed = true;
         g.last_data = now;
         return;
     }
@@ -99,7 +142,7 @@ void game_frame(::Ctx*) {
         g.last_data = now;
         float energy = 0, high = 0;
         for (size_t i = 0; i < count; ++i) {
-            const float x = std::isfinite(block[i]) ? block[i] : 0;
+            const float x = block[i] = std::isfinite(block[i]) ? block[i] : 0;
             energy += x * x;
             const float d = x - g.previous;
             high += d * d;
@@ -121,6 +164,15 @@ void game_frame(::Ctx*) {
         }
         const float sensitivity = static_cast<float>(settings::get_double(settings::Key::VrBreathSensitivity));
         const float threshold = std::max(.0025f, g.floor * 1.8f) / sensitivity;
+        const bool speech = g.speech.update(block, count, rms > threshold);
+        if (speech) {
+            if (g.held)
+                NXLOG_I("vr", "breath gesture: speech cancelled inhale");
+            g.held = false;
+            g.armed = true;
+            g.run = g.quiet_samples = 0;
+            continue;
+        }
         // The reference breaths include soft, low-pitched turbulent noise; the old
         // .4 high-frequency gate rejected those. Hysteresis keeps suction through
         // brief changes of tone without requiring a continuous loud hiss.
@@ -130,18 +182,23 @@ void game_frame(::Ctx*) {
         if (noise) {
             g.run += static_cast<unsigned>(count);
             g.last_noise = now;
-        } else if (now - g.last_noise > 100000000ull) {
-            g.run = 0;
-            g.armed = true;
+            g.quiet_samples = 0;
+        } else {
+            g.quiet_samples = std::min<unsigned>(800, g.quiet_samples + static_cast<unsigned>(count));
+            if (g.quiet_samples >= 800) {
+                g.run = 0;
+                g.armed = true;
+            }
         }
-        if (g.armed && !g.held && g.run >= 1280 && now >= g.cooldown) {
+        // Longer than a typical isolated consonant, still responsive to a soft inhale.
+        if (g.armed && !g.held && g.run >= 3520 && now >= g.cooldown) {
             g.held = true;
             g.armed = false;
             g.start = now;
-            float eye[3],direction[3];
-            if(vr_camera::aim_ray(eye,direction,true) && direction[0]*direction[0]+direction[2]*direction[2]>1e-5f) {
-                const uint64_t player=guest::deref(guest::deref(g.base+layout::kPlayerManager)+layout::kManagerPlayer);
-                player_pose::face(g.base,player,std::atan2(direction[0],direction[2]));
+            float eye[3], direction[3];
+            if (vr_camera::aim_ray(eye, direction, true) && direction[0] * direction[0] + direction[2] * direction[2] > 1e-5f) {
+                const uint64_t player = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
+                player_pose::face(g.base, player, std::atan2(direction[0], direction[2]));
             }
             xr::haptic(0, .1f, .02f);
             NXLOG_I("vr", "breath gesture: inhale held");
@@ -159,7 +216,7 @@ void game_frame(::Ctx*) {
         NXLOG_I("vr", "breath gesture: inhale released");
     }
 }
-void install(const FeatureInstall& in){g.base=in.base;}
+void install(const FeatureInstall& in) { g.base = in.base; }
 void remove() {
     stop();
     g = {};
@@ -167,5 +224,5 @@ void remove() {
 }
 } // namespace
 uint64_t vr_breath::buttons() { return g.held ? hid::btn(hid::kBtnY) : 0; }
-const Feature kVrBreathFeature = {.name = "vr_breath", .install=&install, .remove = &remove, .frame = &frame, .game_frame = &game_frame};
+const Feature kVrBreathFeature = {.name = "vr_breath", .install = &install, .remove = &remove, .frame = &frame, .game_frame = &game_frame};
 } // namespace nxrt::games::pkp

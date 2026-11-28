@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: reject voiced speech and cancel microphone suction when talking.
+
 - VR: sustain breath suction, expose touchable phone footers, add a folding backpack and turn the lower rider seat with Lapras.
 
 - VR: add a pocket-drawn native menu phone, more responsive breath suction, gentle vine waves and a Lapras riding view.
