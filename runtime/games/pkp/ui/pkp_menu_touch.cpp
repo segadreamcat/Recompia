@@ -3,6 +3,7 @@
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
+#include "ui/pkp_key_guide.h"
 #include "ui/pkp_menu_internal.h"
 #include <atomic>
 #include <cmath>
@@ -27,6 +28,7 @@ struct State {
 bool phone_home() { return g.home.load(std::memory_order_relaxed); }
 void set_active(bool active) {
     g.enabled.store(active);
+    key_guide::enable_taps(active);
     if (!active)
         g.home.store(false);
 }
@@ -51,6 +53,19 @@ bool request(float x, float y) {
 namespace {
 bool select_target(float x, float y) {
     const auto& s = menu_detail::st();
+    // Test the smallest drawn pane before dispatching. Guide roots may cover the whole canvas.
+    const menu_detail::Pane *guide=nullptr;
+    for(const auto &p:s.panes) {
+        if(!p.contains(x,y)||p.area()<=0||p.area()>1920.f*1080*.2f||p.lay<0||static_cast<size_t>(p.lay)>=s.layouts.size())continue;
+        if(key_guide::tappable(s.layouts[p.lay].ptr)&&(!guide||p.area()<guide->area()))guide=&p;
+    }
+    if(guide) {
+        uint64_t buttons=0;
+        if(key_guide::tap(s.layouts[guide->lay].ptr,&buttons)) {
+            g.touch={};g.touch.pulse=buttons;g.touch.until=qpc::now_ns()+120000000ull;
+            NXLOG_I("vr","surface touch: native footer '%s' rect %.0f,%.0f..%.0f,%.0f mask 0x%llx",guide->name,guide->x0,guide->y0,guide->x1,guide->y1,static_cast<unsigned long long>(buttons));return true;
+        }
+    }
     if (s.focused < 0)
         return false;
     const auto& focus = s.panes[s.focused];
@@ -145,7 +160,7 @@ void frame() {
     menu_detail::pick(-1, -1, false);
     bool is_home = false;
     for (const auto& p : s.panes)
-        if (p.item && !std::strcmp(p.name, "CL_0300_parts_btn_mainmenu_0000")) {
+        if (p.item && !std::strcmp(p.name, "CL_0300_parts_btn_mainmenu_0000") && s.focused >= 0 && s.panes[s.focused].lay == p.lay) {
             is_home = true;
             break;
         }

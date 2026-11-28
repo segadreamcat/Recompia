@@ -67,7 +67,7 @@ constexpr const char* kTag = "pkp";
 constexpr uint64_t kTagCall = 0x1f90fec;          // mid: text layout, BLR to the tag handler (w1 type, x2 args, x0 layout)
 using layout::kInputMgr;
 using layout::kActionButtons;
-constexpr uint64_t kActionButton = 0x1126e18;     // u8 (mgr, u16 action, bool remap, bool): the button code of an action
+using layout::kActionButton; //     // u8 (mgr, u16 action, bool remap, bool): the button code of an action
 constexpr uint64_t kTagIcon = 0xa8332c;           // (type, id, u32* sprite, u16* sheet, u16* extra): the sprite of an icon tag
 using sprites::kSheet;
 using sprites::kSheetSprite;

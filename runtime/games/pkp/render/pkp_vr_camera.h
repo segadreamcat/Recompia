@@ -10,7 +10,7 @@ namespace vr_camera {
 // True while VR owns this source lens; other aspect hooks must leave it alone.
 bool owns_projection(uint64_t camera);
 // Right-hand aim in game coordinates; head aim while the controller is untracked. False outside a recently updated VR view.
-bool aim_ray(float eye[3], float direction[3]);
+bool aim_ray(float eye[3], float direction[3], bool head = false);
 // A tracked LOCAL point transformed with the current first-person anchor and yaw.
 bool reference_point(const float point[3], uint64_t epoch, float world[3]);
 // Inverse of reference_point, for effects that must stay attached to a native world target.

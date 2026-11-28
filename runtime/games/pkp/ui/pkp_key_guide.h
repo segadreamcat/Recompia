@@ -49,6 +49,11 @@ void set_click_layout(int client, uint64_t layout);
 // Main thread (pkp_menu.cpp): a left click on a pane of `layout`. True when a client took it: *act as Client::click, *note its click_note.
 bool click(uint64_t layout, play::Act* act, const char** note);
 
+// Native and custom footer entries, shared by physical touch surfaces. No UI scan or guest calls on the caller's thread.
+void enable_taps(bool enabled);
+bool tappable(uint64_t layout);
+bool tap(uint64_t layout, uint64_t* buttons);
+
 // ---- for the callbacks (guest thread, on the hooked call's context) ----
 uint64_t guide_row(::Ctx* c, uint32_t guide);    // a key guide's table row (Part::row is one), 0 if none
 uint64_t set_ids(::Ctx* c, uint32_t set);        // where a set's kSetSlots u16 key guide ids are, 0 if not readable

@@ -74,7 +74,7 @@ inline constexpr Spec kSpecs[] = {
            "Over-the-shoulder camera: how far the view is moved up, in blocks (positive: up, 0: the game's own camera).")),
     live(b(VrFirstPerson, "vr_first_person", true, "In VR, use first person; right-stick click or F11 switches to the follow-camera position.")),
     live(b(VrAutoReading, "vr_auto_reading", false, "In VR, show conversations and menus on a raised reading panel when camera controls are locked.")),
-    live(d(VrSwimHeight, "vr_swim_height", 2.15, 0.5, 3.5, "Surf rider eye height above the Lapras body origin, in blocks; the native body stays visible.")),
+    live(d(VrSwimHeight, "vr_swim_height", 1.75, 0.5, 3.5, "Surf rider eye height above the Lapras body origin, in blocks; the native body stays visible.")),
     live(d(VrSwimForward, "vr_swim_forward", -1.1, -2.5, 2.0, "Surf rider eye offset along the Lapras body, in blocks; negative sits back behind the neck.")),
     live(b(VrHeadSteering, "vr_head_steering", true, "In VR, forward movement follows physical headset facing; turn your body to change walking direction.")),
     live(b(VrShortcuts, "vr_shortcuts", true, "VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot.")),

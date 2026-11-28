@@ -7,7 +7,7 @@
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
-#include "nxrt/spatial_math.h"
+#include "nxrt/spatial_mesh.h"
 #include "render/pkp_vr_tool_mesh.h"
 #include "ui/pkp_menu.h"
 #include "ui/pkp_menu_touch.h"
@@ -148,13 +148,13 @@ void game_frame(::Ctx*) {
     g.home = menu_touch::phone_home();
     g.width = g.home ? .30f : .46f;
     g.height = g.home ? .42f : .32f;
-    g.screen_width = g.home ? .24f : .41f;
-    g.screen_height = g.home ? .28f : .230625f;
+    g.screen_width = g.home ? .25f : .41f;
+    g.screen_height = g.home ? .2777778f : .230625f;
     g.right = rotate(holding.grip.quat, {1, 0, 0});
-    g.up = rotate(holding.grip.quat, {0, 1, 0});
-    g.normal = rotate(holding.grip.quat, {0, 0, 1});
-    g.center = vec(holding.grip.pos) + g.up * (g.height * .32f) + g.normal * .045f;
-    g.screen = g.center + g.up * (-.02f) + g.normal * .045f;
+    g.up = rotate(holding.grip.quat, {0, .9396926f, -.3420201f});
+    g.normal = rotate(holding.grip.quat, {0, .3420201f, .9396926f});
+    g.center = vec(holding.grip.pos) + g.up * (g.height * .31f) - g.normal * .015f + g.right * (g.hand ? -.025f : .025f);
+    g.screen = g.center + g.up * (-.02f) + g.normal * .025f;
     g.hover = false;
     const int other = 1 - g.hand;
     if (!g.tip_valid[other] || g.mode != Mode::Open)
@@ -172,7 +172,7 @@ void game_frame(::Ctx*) {
     const bool back = std::fabs(x) < .045f && y < -g.screen_height * .5f - .015f && y > -g.screen_height * .5f - .052f;
     if (over) {
         const float u = x / g.screen_width + .5f, v = .5f - y / g.screen_height;
-        if (menu_touch::request(g.home ? 1224 + u * 610 : u * 1920, g.home ? 280 + v * 712 : v * 1080)) {
+        if (menu_touch::request(g.home ? 1200 + u * 720 : u * 1920, g.home ? 280 + v * 800 : v * 1080)) {
             g.armed = false;
             g.touched = now;
             xr::haptic(other, .18f, .025f);
@@ -193,6 +193,8 @@ void remove() {
 }
 } // namespace
 bool vr_handset::active() { return g.mode == Mode::Opening || g.mode == Mode::Open || g.mode == Mode::Closing; }
+int vr_handset::holding_hand() { return active() ? g.hand : -1; }
+bool vr_handset::busy() { return g.mode != Mode::Closed; }
 bool vr_handset::captured(int hand) { return hand >= 0 && hand < 2 && (g.owned[hand] || g.mode != Mode::Closed); }
 void vr_handset::fingertip(int hand, const float point[3], bool valid) {
     if (hand < 0 || hand > 1)
@@ -216,18 +218,8 @@ void vr_handset::draw(xr::SpatialScene& scene) {
     if (!active() || !xr::hand_view(g.hand).grip.valid)
         return;
     auto point = [](float x, float y, float z) { return g.center + g.right * x + g.up * y + g.normal * z; };
-    auto tri = [&](V a, V b, V c, V color, float picture = 0, V ua = V{}, V ub = V{}, V uc = V{}) {
-        if (scene.count + 3 > xr::SpatialScene::kMaxVertices)
-            return;
-        const V p[] = {a, b, c}, uv[] = {ua, ub, uc};
-        for (int i = 0; i < 3; ++i)
-            scene.vertices[scene.count++] = {{p[i].x, p[i].y, p[i].z}, {color.x, color.y, color.z, 1}, {uv[i].x, uv[i].y}, picture};
-    };
-    auto quad = [&](V c, float w, float h, V color, float picture) {
-        const V a = c - g.right * (w * .5f) + g.up * (h * .5f), b = a - g.up * h, d = a + g.right * w, e = b + g.right * w;
-        tri(a, b, e, color, picture, {0, 0, 0}, {0, 1, 0}, {1, 1, 0});
-        tri(a, e, d, color, picture, {0, 0, 0}, {1, 1, 0}, {1, 0, 0});
-    };
+    spatial::MeshWriter writer(scene);
+    auto quad = [&](V c, float w, float h, V color, float picture) { writer.quad(c, g.right, g.up, w, h, color, picture); };
     const auto mesh = vr_tool_mesh::pokedex();
     if (mesh.empty())
         quad(g.center, g.width, g.height, {.65f, .015f, .02f}, 0);
@@ -235,14 +227,14 @@ void vr_handset::draw(xr::SpatialScene& scene) {
         V p[3];
         for (int j = 0; j < 3; ++j)
             p[j] = point(mesh[i + j].point[0] * g.width, mesh[i + j].point[1] * g.height, mesh[i + j].point[2] * .03f);
-        tri(p[0], p[1], p[2], vec(mesh[i].color));
+        writer.triangle(p[0], p[1], p[2], vec(mesh[i].color));
     }
     quad(g.screen - g.normal * .001f, g.screen_width + .008f, g.screen_height + .008f, {.025f, .03f, .035f}, 0);
     quad(g.screen, g.screen_width, g.screen_height, {1, 1, 1}, 2);
     float* r = scene.picture_rect + 4;
     const float scale = static_cast<float>(settings::get_double(settings::Key::VrHudScale));
-    const float cx = g.home ? 1224.f / 1920 : 0, cy = g.home ? 280.f / 1080 : 0, cw = g.home ? 610.f / 1920 : 1,
-                ch = g.home ? 712.f / 1080 : 1;
+    const float cx = g.home ? 1200.f / 1920 : 0, cy = g.home ? 280.f / 1080 : 0, cw = g.home ? 720.f / 1920 : 1,
+                ch = g.home ? 800.f / 1080 : 1;
     r[0] = .5f + (cx - .5f) * scale;
     r[1] = .5f + (cy - .5f) * .5625f * scale;
     r[2] = cw * scale;

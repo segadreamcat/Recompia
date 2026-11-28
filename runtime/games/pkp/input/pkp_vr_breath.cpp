@@ -3,6 +3,9 @@
 // not the direction of airflow.
 #include "input/pkp_vr_breath.h"
 #include "core/pkp_settings.h"
+#include "core/pkp_player_pose.h"
+#include "render/pkp_vr_camera.h"
+#include "input/pkp_play.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/audio_capture.h"
 #include "nxrt/input_source.h"
@@ -22,6 +25,7 @@ namespace nxrt::games::pkp {
 namespace {
 struct State {
     bool open = false, held = false, armed = true, notified = false;
+    uint64_t base=0;
     uint64_t checked = 0, last_data = 0, last_noise = 0, start = 0, cooldown = 0;
     float floor = .003f, previous = 0;
     unsigned run = 0, calibration_samples = 0, calibration_blocks = 0;
@@ -74,8 +78,10 @@ void game_frame(::Ctx*) {
         }
         return;
     }
-    const bool usable = g_playing && !vr_handset::captured(0) && !vr_handset::captured(1) && !menu_has_selection() &&
-                        !vr_avatar::swimming() && !vr_inventory::captured(0) && !vr_inventory::captured(1);
+    // A native collection action may temporarily leave the free-play input context. Keep its Y hold continuous.
+    // Resting an idle hand beside the hip/back is an attack guard, not an active inventory interaction.
+    const bool usable = (g_playing || (g.held && play_follow_live())) && !vr_handset::busy() && !vr_inventory::busy() &&
+                        !menu_has_selection() && !vr_avatar::swimming();
     if (!usable) {
         audio_capture::clear();
         g.held = false;
@@ -132,6 +138,11 @@ void game_frame(::Ctx*) {
             g.held = true;
             g.armed = false;
             g.start = now;
+            float eye[3],direction[3];
+            if(vr_camera::aim_ray(eye,direction,true) && direction[0]*direction[0]+direction[2]*direction[2]>1e-5f) {
+                const uint64_t player=guest::deref(guest::deref(g.base+layout::kPlayerManager)+layout::kManagerPlayer);
+                player_pose::face(g.base,player,std::atan2(direction[0],direction[2]));
+            }
             xr::haptic(0, .1f, .02f);
             NXLOG_I("vr", "breath gesture: inhale held");
         }
@@ -141,13 +152,14 @@ void game_frame(::Ctx*) {
         g.checked = now;
         return;
     }
-    if (g.held && ((now - g.last_noise > 400000000ull && now - g.start > 650000000ull) || now - g.start > 6000000000ull)) {
+    if (g.held && ((now - g.last_noise > 1100000000ull && now - g.start > 3200000000ull) || now - g.start > 12000000000ull)) {
         g.held = false;
         g.run = 0;
         g.cooldown = now + 200000000ull;
         NXLOG_I("vr", "breath gesture: inhale released");
     }
 }
+void install(const FeatureInstall& in){g.base=in.base;}
 void remove() {
     stop();
     g = {};
@@ -155,5 +167,5 @@ void remove() {
 }
 } // namespace
 uint64_t vr_breath::buttons() { return g.held ? hid::btn(hid::kBtnY) : 0; }
-const Feature kVrBreathFeature = {.name = "vr_breath", .remove = &remove, .frame = &frame, .game_frame = &game_frame};
+const Feature kVrBreathFeature = {.name = "vr_breath", .install=&install, .remove = &remove, .frame = &frame, .game_frame = &game_frame};
 } // namespace nxrt::games::pkp

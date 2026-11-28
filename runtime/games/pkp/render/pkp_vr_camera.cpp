@@ -79,11 +79,12 @@ struct State {
     bool first_person = true;
     bool latched = false;
     uint64_t latched_frame = 0, reference_epoch = 0;
-    bool origin_valid = false;
+    bool origin_valid = false, ride_yaw_valid = false;
+    float ride_head_yaw = 0;
     float origin[3] = {};
     std::mutex aim_mutex;
     bool aim_valid = false;
-    V3 aim_eye, aim_dir;
+    V3 aim_eye, aim_dir, head_eye, head_dir;
     uint64_t aim_ns = 0;
     V3 anchor;
     float game_eye[3] = {};
@@ -156,6 +157,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         std::memcpy(g.origin, e.center, sizeof g.origin);
         g.reference_epoch = e.reference_epoch;
         g.origin_valid = true;
+        g.ride_yaw_valid = false;
         g.latched = false;
     }
     if (!g.latched || e.frame != g.latched_frame) {
@@ -179,12 +181,23 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         for (float value : point) if (!std::isfinite(value)) return 0;
         V3 first_eye{point[0],point[1]+xr::head_height(),point[2]};
         float body_heading=0;
-        if(first&&vr_avatar::swimming(&body_heading)) {
+        const bool riding = first && vr_avatar::swimming(&body_heading);
+        if(riding) {
             const float forward=static_cast<float>(settings::get_double(settings::Key::VrSwimForward))*100.f;
             first_eye={point[0]+std::sin(body_heading)*forward,
                        point[1]+static_cast<float>(settings::get_double(settings::Key::VrSwimHeight))*100.f,
                        point[2]+std::cos(body_heading)*forward};
         }
+        if(riding && g.swim_aligned) {
+            if(!g.ride_yaw_valid) {
+                const V3 local = rotate(e.quat,{0,0,-1});
+                g.ride_head_yaw = std::atan2(-local.x,-local.z);
+                g.ride_yaw_valid = true;
+            }
+            // The seat and reference-space hands/head turn with the mount; physical head look remains relative to that seat.
+            const float rider_yaw = body_heading + 3.14159265359f - g.ride_head_yaw;
+            g.yaw_s = std::sin(rider_yaw); g.yaw_c = std::cos(rider_yaw);
+        } else g.ride_yaw_valid = false;
         g.anchor = first ? first_eye : V3{g.game[0], g.game[1], g.game[2]};
         g.latched_frame = e.frame;
         g.game_eye[0] = g.game[0], g.game_eye[1] = g.game[1], g.game_eye[2] = g.game[2];
@@ -200,6 +213,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
     g.placed_right = yaw(rotate(e.quat, V3{1, 0, 0}), g.yaw_s, g.yaw_c);
     const xr::EyeView hand = xr::hand_aim();
     V3 aim_eye = add(anchor, yaw(scale(V3{e.center[0] - g.origin[0], e.center[1] - g.origin[1], e.center[2] - g.origin[2]}, s), g.yaw_s, g.yaw_c));
+    const V3 head_eye=aim_eye;
     V3 aim_dir = fwd;
     if (hand.valid) {
         aim_eye = add(anchor, yaw(scale(V3{hand.pos[0] - g.origin[0], hand.pos[1] - g.origin[1], hand.pos[2] - g.origin[2]}, s), g.yaw_s, g.yaw_c));
@@ -207,7 +221,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
     }
     {
         std::lock_guard<std::mutex> lk(g.aim_mutex);
-        g.aim_eye = aim_eye; g.aim_dir = aim_dir; g.aim_ns = qpc::now_ns(); g.aim_valid = true;
+        g.aim_eye = aim_eye; g.aim_dir = aim_dir; g.head_eye=head_eye;g.head_dir=fwd; g.aim_ns = qpc::now_ns(); g.aim_valid = true;
     }
 
 
@@ -418,12 +432,13 @@ bool vr_camera::world_point(const float world[3], uint64_t epoch, float referenc
     return true;
 }
 
-bool vr_camera::aim_ray(float eye[3], float direction[3]) {
+bool vr_camera::aim_ray(float eye[3], float direction[3], bool head) {
     if (!xr::running()) return false;
     std::lock_guard<std::mutex> lk(g.aim_mutex);
     if (!g.aim_valid || qpc::now_ns() - g.aim_ns > 250000000ull) return false;
-    eye[0] = g.aim_eye.x; eye[1] = g.aim_eye.y; eye[2] = g.aim_eye.z;
-    direction[0] = g.aim_dir.x; direction[1] = g.aim_dir.y; direction[2] = g.aim_dir.z;
+    const V3 p=head?g.head_eye:g.aim_eye,d=head?g.head_dir:g.aim_dir;
+    eye[0] = p.x; eye[1] = p.y; eye[2] = p.z;
+    direction[0] = d.x; direction[1] = d.y; direction[2] = d.z;
     return true;
 }
 

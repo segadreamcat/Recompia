@@ -37,4 +37,6 @@ std::span<const Vertex> pokedex() {
     static const auto mesh = load("assets/vr/pokedex.mesh");
     return mesh;
 }
+std::span<const Vertex> backpack() {static const auto mesh=load("assets/vr/backpack.mesh");return mesh;}
+std::span<const Vertex> backpack_flap() {static const auto mesh=load("assets/vr/backpack-flap.mesh");return mesh;}
 } // namespace nxrt::games::pkp::vr_tool_mesh

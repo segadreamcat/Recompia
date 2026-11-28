@@ -6,7 +6,10 @@
 #include "core/pkp_tables.h"
 #include "core/pkp_text.h"
 
+#include "nxrt/input_source.h"
+#include <array>
 #include <atomic>
+#include <mutex>
 
 #include "nxrt/memory.h"
 
@@ -14,17 +17,17 @@ namespace nxrt::games::pkp::key_guide {
 
 namespace {
 
-constexpr uint64_t kFillSet = 0xec5de0;          // entry: (widget, set id): the widget takes a key guide set
-constexpr uint64_t kLayoutGuides = 0xec54a0;     // entry: (widget): places one part per entry
-constexpr uint64_t kPartFilled = 0xec69b4;       // inline: a part has its icon and text (x19 part, x21 row, w20 text slot, [x29 + 0x38] widget)
-constexpr uint64_t kSetIcon = 0xa7dbcc;          // (part + 0x30, slot, action, 0, 0): a part's button icon
-constexpr uint64_t kSetTable = 0x1048;           // data table: key guide sets, up to six key guide ids (u16) per row (record at [row + 8])
-constexpr uint64_t kGuideTable = 0x1050;         // data table: key guides, {u16 action, ff, 00, u8 text, 7f, ..} per row
-constexpr uint64_t kWidgetState = 0x90;          // i32: 1 or 2 while shown, 4 while it hides, 0 hidden
+constexpr uint64_t kFillSet = 0xec5de0;      // entry: (widget, set id): the widget takes a key guide set
+constexpr uint64_t kLayoutGuides = 0xec54a0; // entry: (widget): places one part per entry
+constexpr uint64_t kPartFilled = 0xec69b4;   // inline: a part has its icon and text (x19 part, x21 row, w20 text slot, [x29 + 0x38] widget)
+constexpr uint64_t kSetIcon = 0xa7dbcc;      // (part + 0x30, slot, action, 0, 0): a part's button icon
+constexpr uint64_t kSetTable = 0x1048;       // data table: key guide sets, up to six key guide ids (u16) per row (record at [row + 8])
+constexpr uint64_t kGuideTable = 0x1050;     // data table: key guides, {u16 action, ff, 00, u8 text, 7f, ..} per row
+constexpr uint64_t kWidgetState = 0x90;      // i32: 1 or 2 while shown, 4 while it hides, 0 hidden
 constexpr uint64_t kWidgetEntries = 0xb0, kWidgetCount = 0xb8, kEntrySize = 0x360;
 constexpr uint32_t kIconSlot = 3;
 constexpr int kMaxClients = 4;
-constexpr int kMaxWidgets = 4;                   // one widget per player
+constexpr int kMaxWidgets = 4; // one widget per player
 
 using guest::ok;
 using guest::rd;
@@ -41,11 +44,18 @@ struct Taken {
     std::atomic<uint64_t> widget{0};
     std::atomic<uint32_t> set{0};
 };
+struct Tap {
+    uint64_t layout = 0, widget = 0, buttons = 0;
+};
 struct State {
     uint64_t base = 0;
     Slot slots[kMaxClients];
     std::atomic<int> count{0};
     Taken taken[kMaxWidgets];
+    std::atomic<bool> touch_enabled{false};
+    std::mutex touch_mutex;
+    std::array<Tap, 64> taps{};
+    size_t next_tap = 0;
 };
 State g;
 
@@ -54,13 +64,15 @@ uint64_t call_sp(const ::Ctx* c) { return (c->x[31] - 0x100) & ~uint64_t{0xf}; }
 
 void note_taken(uint64_t widget, uint32_t set) {
     for (Taken& t : g.taken) {
-        if (t.widget.load(std::memory_order_acquire) != widget) continue;
+        if (t.widget.load(std::memory_order_acquire) != widget)
+            continue;
         t.set.store(set, std::memory_order_release);
         return;
     }
     for (Taken& t : g.taken) {
         uint64_t free_slot = 0;
-        if (!t.widget.compare_exchange_strong(free_slot, widget, std::memory_order_acq_rel)) continue;
+        if (!t.widget.compare_exchange_strong(free_slot, widget, std::memory_order_acq_rel))
+            continue;
         t.set.store(set, std::memory_order_release);
         return;
     }
@@ -72,56 +84,86 @@ int hook_fill_set(::Ctx* c, uint64_t, void*) {
     note_taken(widget, set);
     const int n = g.count.load(std::memory_order_acquire);
     for (int i = 0; i < n; ++i)
-        if (g.slots[i].client.set_taken) g.slots[i].client.set_taken(c, widget, set);
+        if (g.slots[i].client.set_taken)
+            g.slots[i].client.set_taken(c, widget, set);
     return 0;
 }
 
 int hook_layout_guides(::Ctx* c, uint64_t, void*) {
     const int n = g.count.load(std::memory_order_acquire);
     for (int i = 0; i < n; ++i)
-        if (g.slots[i].client.laying_out) g.slots[i].client.laying_out(c, c->x[0]);
+        if (g.slots[i].client.laying_out)
+            g.slots[i].client.laying_out(c, c->x[0]);
     return 0;
 }
 
 void hook_part_filled(::Ctx* c, uint64_t, void*) {
     Part p;
     const uint64_t fp = c->x[29];
-    p.widget = ok(fp + 0x38, 8) ? rd<uint64_t>(fp + 0x38) : 0;   // the layout pass's (0x7100ec54a0) x19: this part's widget
+    p.widget = ok(fp + 0x38, 8) ? rd<uint64_t>(fp + 0x38) : 0; // the layout pass's (0x7100ec54a0) x19: this part's widget
     p.part = c->x[19];
     p.slot = static_cast<uint32_t>(c->x[20]);
     p.row = c->x[21];
     const int n = g.count.load(std::memory_order_acquire);
     for (int i = 0; i < n; ++i)
-        if (g.slots[i].client.part_filled) g.slots[i].client.part_filled(c, p);
+        if (g.slots[i].client.part_filled)
+            g.slots[i].client.part_filled(c, p);
+    if (g.touch_enabled.load(std::memory_order_relaxed) && p.widget && ok(p.row, 16)) {
+        const uint64_t layout = layout_of(c, p), manager = rd<uint64_t>(g.base + layout::kInputMgr), record = rd<uint64_t>(p.row+8);
+        if (layout && manager && ok(record,2)) {
+            const unsigned code =
+                static_cast<unsigned>(guest::call(c, g.base + layout::kActionButton, manager, rd<uint16_t>(record), 1, 0, 0, call_sp(c))) &
+                255;
+            using namespace hid;
+            constexpr NpadButtonBit bits[] = {kBtnLeft,  kBtnRight, kBtnUp, kBtnDown, kBtnY,  kBtnA,  kBtnX,      kBtnB,
+                                              kBtnMinus, kBtnPlus,  kBtnL,  kBtnR,    kBtnZL, kBtnZR, kBtnStickL, kBtnStickR};
+            const uint64_t buttons = code < std::size(bits) ? btn(bits[code]) : 0;
+            std::lock_guard lock(g.touch_mutex);
+            auto* target = &g.taps[g.next_tap++ % g.taps.size()];
+            for (auto& t : g.taps)
+                if (t.layout == layout) {
+                    target = &t;
+                    break;
+                }
+            *target = {layout, p.widget, buttons};
+        }
+    }
 }
 
 void install(const FeatureInstall& in) {
     g.base = in.base;
-    bool layouts = false, parts = false;
+    bool layouts = false;
     const int n = g.count.load(std::memory_order_acquire);
     for (int i = 0; i < n; ++i) {
         layouts |= g.slots[i].client.laying_out != nullptr;
-        parts |= g.slots[i].client.part_filled != nullptr;
     }
-    if (n > 0) in.hooks.add_entry(in.base + kFillSet, &hook_fill_set);   // the set taken, for shows() and set_taken
-    if (layouts) in.hooks.add_entry(in.base + kLayoutGuides, &hook_layout_guides);
-    if (parts) in.hooks.add_inline(in.base + kPartFilled, &hook_part_filled);
+    if (n > 0)
+        in.hooks.add_entry(in.base + kFillSet, &hook_fill_set); // the set taken, for shows() and set_taken
+    if (layouts)
+        in.hooks.add_entry(in.base + kLayoutGuides, &hook_layout_guides);
+    in.hooks.add_inline(in.base + kPartFilled, &hook_part_filled);
 }
 
-void remove() {   // the registry has removed the hooks; the clients add themselves again at the next install
-    for (Slot& s : g.slots) s.layout.store(0, std::memory_order_relaxed);
+void remove() { // the registry has removed the hooks; the clients add themselves again at the next install
+    for (Slot& s : g.slots)
+        s.layout.store(0, std::memory_order_relaxed);
     for (Taken& t : g.taken) {
         t.widget.store(0, std::memory_order_relaxed);
         t.set.store(0, std::memory_order_relaxed);
     }
     g.count.store(0, std::memory_order_release);
+    g.touch_enabled = false;
+    std::lock_guard lock(g.touch_mutex);
+    g.taps = {};
+    g.next_tap = 0;
 }
 
-}  // namespace
+} // namespace
 
 int add(const Client& c) {
     const int i = g.count.load(std::memory_order_relaxed);
-    if (i >= kMaxClients) return -1;
+    if (i >= kMaxClients)
+        return -1;
     g.slots[i].client = c;
     g.slots[i].layout.store(0, std::memory_order_relaxed);
     g.count.store(i + 1, std::memory_order_release);
@@ -129,22 +171,56 @@ int add(const Client& c) {
 }
 
 void set_click_layout(int client, uint64_t layout) {
-    if (client >= 0 && client < kMaxClients) g.slots[client].layout.store(layout, std::memory_order_relaxed);
+    if (client >= 0 && client < kMaxClients)
+        g.slots[client].layout.store(layout, std::memory_order_relaxed);
 }
 
 bool click(uint64_t layout, play::Act* act, const char** note) {
-    if (!layout) return false;
+    if (!layout)
+        return false;
     const int n = g.count.load(std::memory_order_acquire);
     for (int i = 0; i < n; ++i) {
         const Slot& s = g.slots[i];
-        if (s.layout.load(std::memory_order_relaxed) != layout || !s.client.click) continue;
+        if (s.layout.load(std::memory_order_relaxed) != layout || !s.client.click)
+            continue;
         play::Act a = play::Act::None;
-        if (!s.client.click(&a)) continue;
+        if (!s.client.click(&a))
+            continue;
         *act = a;
         *note = s.client.click_note;
         return true;
     }
     return false;
+}
+
+void enable_taps(bool enabled) { g.touch_enabled.store(enabled, std::memory_order_relaxed); }
+bool tappable(uint64_t layout) {
+    Tap found;
+    {std::lock_guard lock(g.touch_mutex);for(const auto &t:g.taps)if(t.layout==layout){found=t;break;}}
+    return found.layout && shown(found.widget);
+}
+bool tap(uint64_t layout, uint64_t* buttons) {
+    Tap found;
+    {
+        std::lock_guard lock(g.touch_mutex);
+        for (const auto& t : g.taps)
+            if (t.layout == layout) {
+                found = t;
+                break;
+            }
+    }
+    if (!found.layout || !shown(found.widget))
+        return false;
+    play::Act act = play::Act::None;
+    const char* note = "";
+    if (click(layout, &act, &note)) {
+        play::Output output;
+        play::parse_output(play::act_info(act).default_out, &output);
+        *buttons = output.buttons;
+        return true;
+    }
+    *buttons = found.buttons;
+    return found.buttons != 0;
 }
 
 uint64_t guide_row(::Ctx* c, uint32_t guide) { return tables::row(c, g.base, kGuideTable, guide); }
@@ -160,9 +236,11 @@ int32_t state(uint64_t widget) { return widget && ok(widget + kWidgetState, 4) ?
 bool shown(uint64_t widget) { return state(widget) - 1u < 2u; }
 
 bool shows(uint64_t widget, uint32_t set) {
-    if (!widget) return false;
+    if (!widget)
+        return false;
     for (const Taken& t : g.taken)
-        if (t.widget.load(std::memory_order_acquire) == widget) return t.set.load(std::memory_order_acquire) == set && shown(widget);
+        if (t.widget.load(std::memory_order_acquire) == widget)
+            return t.set.load(std::memory_order_acquire) == set && shown(widget);
     return false;
 }
 
@@ -182,16 +260,19 @@ uint64_t layout_of(::Ctx* c, const Part& p) {
 uint16_t Entries::id(uint64_t i) const { return rd<uint16_t>(data + i * kEntrySize); }
 void Entries::set_id(uint64_t i, uint16_t guide) const { wr<uint16_t>(data + i * kEntrySize, guide); }
 bool Entries::append(uint16_t guide) const {
-    if (!widget || count >= kSetSlots) return false;
+    if (!widget || count >= kSetSlots)
+        return false;
     wr<uint16_t>(data + count * kEntrySize, guide);
     wr<uint64_t>(widget + kWidgetCount, count + 1);
     return true;
 }
 
 bool entries(uint64_t widget, Entries* out) {
-    if (!widget || !mem::is_mapped(widget + kWidgetEntries, 0x10)) return false;
+    if (!widget || !mem::is_mapped(widget + kWidgetEntries, 0x10))
+        return false;
     const uint64_t data = rd<uint64_t>(widget + kWidgetEntries), n = rd<uint64_t>(widget + kWidgetCount);
-    if (!data || n == 0 || n > kSetSlots || !mem::is_mapped(data, n * kEntrySize)) return false;
+    if (!data || n == 0 || n > kSetSlots || !mem::is_mapped(data, n * kEntrySize))
+        return false;
     out->widget = widget;
     out->data = data;
     out->count = n;
@@ -200,4 +281,4 @@ bool entries(uint64_t widget, Entries* out) {
 
 const Feature kKeyGuideFeature = {.name = "key_guide", .install = &install, .remove = &remove};
 
-}  // namespace nxrt::games::pkp::key_guide
+} // namespace nxrt::games::pkp::key_guide

@@ -11,6 +11,7 @@
 #include "input/pkp_aim.h"
 #include "input/pkp_vr_inventory.h"
 #include "render/pkp_vr_handset.h"
+#include "render/pkp_vr_backpack.h"
 #include "input/pkp_vr_breath.h"
 #include "render/pkp_vr_camera.h"
 #include "render/pkp_vr_avatar.h"
@@ -194,6 +195,14 @@ void glove(const HandFrame &f, const xr::HandView &h, float squash = 1) {
         }
     }
 }
+// Keep the holding palm behind the case; the free hand retains its exact interactive fingertip pose.
+void held_glove(HandFrame f,xr::HandView hv) {
+    const int phone=vr_handset::holding_hand();const auto bag=vr_inventory::panel();
+    const bool holding=phone==f.side || (bag.active&&bag.hand==f.side);
+    if(holding){hv.squeeze=.65f;hv.trigger=.15f;}
+    if(phone==f.side)f.origin=f.origin-rotate(hv.grip.quat,{0,0,1})*.06f+rotate(hv.grip.quat,{1,0,0})*(f.side?.04f:-.04f);
+    glove(f,hv);
+}
 // The right index fingertip, straight or pulled in by the trigger.
 V index_tip(const HandFrame &f, float trigger) {
     const float *t = (f.side ? vr_glove::kRight : vr_glove::kLeft).index_tip;
@@ -319,27 +328,10 @@ void blade(const HandFrame &f, float grow = 1) {
 // of being painted on the eyes: only the pixels the 2D layer drew are shown (picture 2), the sheet stays where it is while the head looks
 // around and glides back in front once the head has turned well away. The move wheel, already on the watch, is left out of it.
 // [vr] ui_distance and ui_width in metres, ui_follow the head turn (degrees) that brings it back in front.
-void bag_sheet(const vr_inventory::Panel &panel) {
-    const V center=vec(panel.center),right=vec(panel.right),up=vec(panel.up);
-    const float half=panel.width*.5f;
-    const V a=center-right*half+up*half,b=center-right*half-up*half,c=center+right*half-up*half,d=center+right*half+up*half;
-    const Color white{1,1,1};
-    triangle(a,b,c,white,2,{0,0,0},{0,1,0},{1,1,0});
-    triangle(a,c,d,white,2,{0,0,0},{1,1,0},{1,0,0});
-    // A rounded bag frame; the camera icon sits beside the game's actual item slots.
-    const Color trim{.12f,.08f,.19f};
-    tube(a,b,.018f,.018f,trim);tube(b,c,.018f,.018f,trim);tube(c,d,.018f,.018f,trim);tube(d,a,.018f,.018f,trim);
-    const V camera=center+right*.57f;
-    const V normal=norm(cross(right,up));
-    const V ca=camera-right*.10f+up*.07f,cb=camera-right*.10f-up*.07f,cc=camera+right*.10f-up*.07f,cd=camera+right*.10f+up*.07f;
-    const Color camera_color=panel.camera_hover?Color{.15f,.45f,.28f}:trim;
-    triangle(ca,cb,cc,camera_color);triangle(ca,cc,cd,camera_color);
-    tube(camera+normal*.004f,camera+normal*.018f,.047f,.047f,{.12f,.55f,.7f});
-}
 void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const float *hole) {
     if(vr_handset::active()) { vr_handset::draw(g.scene); return; }
     const auto panel=vr_inventory::panel();
-    if(panel.active) { bag_sheet(panel); return; }
+    if(panel.active) { vr_backpack::draw(g.scene,panel); return; }
     if(vr_inventory::hide_models()) return;
     static uint64_t last = now;
     const float dt = std::min(static_cast<float>(now - last) * 1e-9f, .1f);
@@ -493,6 +485,7 @@ void game_frame(::Ctx *c) {
         const auto &f=h?right_frame:left_frame;const auto &hv=h?right:left;
         const V tip=index_tip(f,hv.trigger);const float point[]={tip.x,tip.y,tip.z};
         vr_handset::fingertip(h,point,f.valid);
+        vr_inventory::fingertip(h,point,f.valid);
     }
     const bool active =
         xr::running() && head.valid && g.playing && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !menu_has_selection() && !vr_avatar::swimming();
@@ -511,9 +504,9 @@ void game_frame(::Ctx *c) {
             hud_band(hud);
             std::copy(hud, hud + 4, g.scene.picture_rect + 4);
             hud_sheet(head, now, hud, nullptr);
-            if(vr_handset::active() && !vr_avatar::swimming()) {
-                if(left_frame.valid)glove(left_frame,left);
-                if(right_frame.valid)glove(right_frame,right);
+            if((vr_handset::active() || vr_inventory::panel().active) && !vr_avatar::swimming()) {
+                if(left_frame.valid)held_glove(left_frame,left);
+                if(right_frame.valid)held_glove(right_frame,right);
             }
         } else {
             g.ui_placed = false;
@@ -521,7 +514,7 @@ void game_frame(::Ctx *c) {
         xr::set_spatial_scene(g.scene);
         ui_layer::set_background_region(0, {});
         const float *r = g.scene.picture_rect + 4;
-        ui_layer::set_background_region(1, vr_handset::active() ? ui_layer::Region{0,0,1,1} : (r[2] > 0 ? ui_layer::Region{r[0], r[1], r[2], r[3]} : ui_layer::Region{}));
+        ui_layer::set_background_region(1, (vr_handset::active() || vr_inventory::panel().active) ? ui_layer::Region{0,0,1,1} : (r[2] > 0 ? ui_layer::Region{r[0], r[1], r[2], r[3]} : ui_layer::Region{}));
         return;
     }
     if (head.reference_epoch != g.epoch) {

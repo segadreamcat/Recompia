@@ -129,6 +129,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/render/pkp_vr_hands.cpp"
         "${_pkp}/render/pkp_vr_tool_mesh.cpp"
         "${_pkp}/render/pkp_vr_handset.cpp"
+        "${_pkp}/render/pkp_vr_backpack.cpp"
         "${_pkp}/render/pkp_vr_petting.cpp"
         "${_pkp}/core/pkp_vr_unlock.cpp"
         "${_pkp}/render/pkp_view_projection.cpp"
