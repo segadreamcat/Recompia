@@ -125,6 +125,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/render/pkp_taa.cpp"
         "${_pkp}/render/pkp_shoulder_camera.cpp"
         "${_pkp}/render/pkp_vr_camera.cpp"
+        "${_pkp}/render/pkp_vr_obstruction.cpp"
         "${_pkp}/render/pkp_vr_avatar.cpp"
         "${_pkp}/render/pkp_vr_hands.cpp"
         "${_pkp}/render/pkp_vr_tool_mesh.cpp"

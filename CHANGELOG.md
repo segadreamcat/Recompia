@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: keep camera obstructions opaque in first person and require a longer, freshly armed breath gesture.
+
 - VR: add grip-morphed Rototiller claws and circular arm gestures; let distinct physical Rock Smash punches repeat faster.
 
 - VR: shorten breath collection, clean up held devices, theme the backpack red and white, lower the Surf seat and decouple head look from riding movement.

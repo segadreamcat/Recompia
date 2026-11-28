@@ -50,17 +50,17 @@ struct SpeechGate {
                 }
                 bb = std::max(0.f, bb - b * b / 320.f);
                 ab -= a * b / 320.f;
-                periodic = ab > 0 && aa * bb > 1e-18f && ab * ab > .72f * .72f * aa * bb;
+                periodic = ab > 0 && aa * bb > 1e-18f && ab * ab > .68f * .68f * aa * bb;
             }
         }
         voiced_samples = periodic ? std::min<unsigned>(640, voiced_samples + static_cast<unsigned>(count)) : 0;
         // Require 40 ms of voicing; veto adjacent consonants and short word gaps.
-        veto_samples = voiced_samples >= 640 ? 7200 : veto_samples - std::min<unsigned>(veto_samples, count);
+        veto_samples = voiced_samples >= 640 ? 9600 : veto_samples - std::min<unsigned>(veto_samples, count);
         return veto_samples != 0;
     }
 };
 struct State {
-    bool open = false, held = false, armed = true, notified = false;
+    bool open = false, held = false, armed = false, notified = false;
     uint64_t base = 0;
     uint64_t checked = 0, last_data = 0, last_noise = 0, start = 0, cooldown = 0;
     float floor = .003f, previous = 0;
@@ -76,6 +76,7 @@ void stop() {
     g.previous = 0;
     g.speech = {};
     g.quiet_samples = 0;
+    g.armed = false;
 }
 void frame(bool playing, double, play::GameFrame*) { g_playing = playing; }
 void game_frame(::Ctx*) {
@@ -104,7 +105,7 @@ void game_frame(::Ctx*) {
             g.calibration_samples = g.calibration_blocks = 0;
             g.last_data = now;
             g.floor = .003f;
-            g.armed = true;
+            g.armed = false;
             NXLOG_I("vr", "breath input: headset microphone opened (%s); local analysis only", device.name.c_str());
             if (!g.notified) {
                 notices::post("vr-breath",
@@ -129,7 +130,7 @@ void game_frame(::Ctx*) {
         g.speech = {};
         g.previous = 0;
         g.quiet_samples = 0;
-        g.armed = true;
+        g.armed = false;
         g.last_data = now;
         return;
     }
@@ -163,35 +164,37 @@ void game_frame(::Ctx*) {
             }
         }
         const float sensitivity = static_cast<float>(settings::get_double(settings::Key::VrBreathSensitivity));
-        const float threshold = std::max(.0025f, g.floor * 1.8f) / sensitivity;
+        const float threshold = std::max(.0032f, g.floor * 2.4f) / sensitivity;
         const bool speech = g.speech.update(block, count, rms > threshold);
         if (speech) {
             if (g.held)
                 NXLOG_I("vr", "breath gesture: speech cancelled inhale");
             g.held = false;
-            g.armed = true;
-            g.run = g.quiet_samples = 0;
+            g.run = 0;
+            g.quiet_samples = rms < threshold ? std::min<unsigned>(4800, g.quiet_samples + static_cast<unsigned>(count)) : 0;
+            g.armed = g.quiet_samples >= 4800;
             continue;
         }
         // The reference breaths include soft, low-pitched turbulent noise; the old
         // .4 high-frequency gate rejected those. Hysteresis keeps suction through
         // brief changes of tone without requiring a continuous loud hiss.
-        const bool noise = !calibrating && rms > threshold * (g.held ? .6f : 1.f) && high > energy * (g.held ? .06f : .12f);
+        const bool noise = !calibrating && rms > threshold * (g.held ? .8f : 1.f) && high > energy * (g.held ? .06f : .12f);
         if (!calibrating && !g.held && !noise)
             g.floor += (rms - g.floor) * (rms < g.floor ? .04f : .0002f);
         if (noise) {
-            g.run += static_cast<unsigned>(count);
+            if (g.armed)
+                g.run += static_cast<unsigned>(count);
             g.last_noise = now;
             g.quiet_samples = 0;
         } else {
-            g.quiet_samples = std::min<unsigned>(800, g.quiet_samples + static_cast<unsigned>(count));
-            if (g.quiet_samples >= 800) {
+            g.quiet_samples = std::min<unsigned>(4800, g.quiet_samples + static_cast<unsigned>(count));
+            if (g.quiet_samples >= 800)
                 g.run = 0;
+            if (g.quiet_samples >= 4800)
                 g.armed = true;
-            }
         }
-        // Longer than a typical isolated consonant, still responsive to a soft inhale.
-        if (g.armed && !g.held && g.run >= 3520 && now >= g.cooldown) {
+        // A fresh quiet pause and sustained onset exclude brief consonants and handling clicks.
+        if (g.armed && !g.held && g.run >= 5760 && now >= g.cooldown) {
             g.held = true;
             g.armed = false;
             g.start = now;
