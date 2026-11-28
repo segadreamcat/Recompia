@@ -87,7 +87,7 @@ inline constexpr Spec kSpecs[] = {
     live(b(VrBackpack, "vr_backpack", true, "Reach behind your back, grip and bring the bag forward. Its item slots include a camera shortcut. Back reaches suppress ability morphs until release.")),
     live(b(VrWrist, "vr_wrist", true, "A wristwatch on the left hand shows the selected move; slide the right index finger across its face to change moves.")),
     live(b(VrFloatingHud, "vr_floating_hud", true, "In VR, conversations, menus, prompts and talk bubbles float in the world on a sheet in front of you that stays put while you look around, instead of being painted on your eyes.")),
-    live(b(VrWhipCast, "vr_whip_cast", true, "Hold the right grip, pull the hand back and flick it forward to cast the selected move. The trigger still works.")),
+    live(b(VrWhipCast, "vr_whip_cast", true, "Physical move gestures: grip to morph, then swing Cut/Leafage, punch Rock Smash or circle both arms for Rototiller. The trigger still works.")),
     live(d(VrHudScale, "vr_hud_scale", 1.0, 0.35, 1.0, "HUD size inside VR eye images; 0.55 keeps edge widgets in the binocular visible area, 1 keeps the native layout.")),
     b(MenuMouse, "menu_mouse", true, "The mouse pointer in the game's menus."),
     i(MenuLog, "menu_log", 1, 0, 0, "Menu logging: 0 off, 1 what the pointer does (and the sort's and search's lists), 2 more detail, 3 the layout chain once a second."),

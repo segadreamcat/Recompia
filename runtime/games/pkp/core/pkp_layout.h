@@ -353,4 +353,7 @@ constexpr uint64_t kNetQualityLevel = 0xb336c, kNetQualityLoss = 0xb3378, kNetQu
 // Error 3103: KTGL_ONLINE_E_SESSIONP2P_NETWORK_LOST, the result 0x547278 shows when the session's network is gone.
 constexpr uint32_t kErrorSessionLost = 0x80401103;
 
+// Native move-wheel skill used by the physical Rototiller hands.
+constexpr uint8_t kRototillerSkill = 2;
+
 }  // namespace nxrt::games::pkp::layout

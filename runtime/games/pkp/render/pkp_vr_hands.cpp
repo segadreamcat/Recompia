@@ -2,6 +2,8 @@
 // First-person view models and wrist interaction. Native character animation
 // and gameplay remain authoritative.
 #include "render/pkp_vr_hands.h"
+#include "render/pkp_vr_rototiller.h"
+#include "input/pkp_vr_rototiller.h"
 #include "render/pkp_vr_tool_mesh.h"
 #include "render/pkp_vr_glove_mesh.inc"
 #include "core/pkp_guest.h"
@@ -71,6 +73,10 @@ struct State {
     bool lash_target_valid[2] = {};
     V swing_prev[2];
     uint64_t swing_time[2] = {}, cut_cooldown = 0;
+    vr_rototiller::Gesture tiller;
+    uint64_t tiller_next = 0;
+    bool tilling = false, punch_ready[2] = {true,true};
+    V punch_contact[2], punch_direction[2];
     xr::SpatialScene scene;
 } g;
 bool hand_captured(int hand) {return vr_inventory::captured(hand)||vr_handset::captured(hand);}
@@ -457,6 +463,8 @@ void pulse(uint64_t buttons, uint64_t now, int hand = 1) {
     g.pulse_until = now + 120000000ull;
 }
 void reset_interaction() {
+    g.tiller.reset(); g.tilling = false; g.tiller_next = 0;
+    g.punch_ready[0] = g.punch_ready[1] = true;
     g.touching = g.swiped = g.whip_armed = false;
     g.time = g.pulse_until = g.grip_start = 0;
     g.grip_was = g.grip_cast = false;
@@ -488,7 +496,7 @@ void game_frame(::Ctx *c) {
         vr_inventory::fingertip(h,point,f.valid);
     }
     const bool active =
-        xr::running() && head.valid && g.playing && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !menu_has_selection() && !vr_avatar::swimming();
+        xr::running() && head.valid && (g.playing || (g.tilling && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !menu_has_selection() && !vr_avatar::swimming();
     if (!active) {
         reset_interaction();
         // menus and conversations (the game does not count those as play): no hands, but the 2D layer still floats in the world
@@ -527,7 +535,8 @@ void game_frame(::Ctx *c) {
     if (skill != g.skill) NXLOG_I("vr", "selected move %u", skill);
     g.skill = skill;
     const bool cutting = skill == kCutSkill, leafage = skill == kLeafageSkill, smashing = skill == kSmashSkill;
-    const bool morphing = cutting || leafage || smashing;   // a move whose hands morph while a grip is squeezed
+    const bool tilling = skill == layout::kRototillerSkill;
+    const bool morphing = cutting || leafage || smashing || tilling;   // a move whose hands morph while a grip is squeezed
     {   // the morph: with Cut selected, squeezing a grip melts that hand into a purple blob and a blade grows out of it, and back
         // a moment after letting go (so a swing that ends with the grip open keeps its blade); about a third of a second each way
         static uint64_t last = now;
@@ -558,6 +567,8 @@ void game_frame(::Ctx *c) {
             else if (cutting) blade(f, (m - .5f) * 2);
             else if (leafage) vine(f, h, (m - .5f) * 2, now);
             else if (smashing) boxing_glove(f,h,(m-.5f)*2);
+            else if (tilling) vr_rototiller::draw(g.scene,f.origin,hand_dir(f,{1,0,0})*f.size,
+                hand_dir(f,{0,1,0})*f.size,hand_dir(f,{0,0,1})*f.size,h,(m-.5f)*2);
             // the blob: swells while the hand melts, shrinks as the blade forms
             const float blob = (m < .5f ? m * 2 : (1 - m) * 2) * .30f * f.size;
             if (blob > .002f) {
@@ -594,6 +605,7 @@ void game_frame(::Ctx *c) {
             on_face = depth > -.015f && depth < .025f && x * x + y * y < (w.radius * 1.7f) * (w.radius * 1.7f) &&
                       dot(w.normal, norm(vec(head.center) - w.center)) > .1f;
         }
+        if (tilling && (left.squeeze>.6f || right.squeeze>.6f)) on_face=false;
         if (on_face && !g.touching) {
             g.touching = true;
             g.swipe_x = x;
@@ -632,11 +644,13 @@ void game_frame(::Ctx *c) {
     // Cut by swinging: a fast swing of either hand while it is a blade uses the move.
     for (int h = 0; h < 2; ++h) {
         const xr::HandView &hv = h ? right : left;
-        if (!morphing || !settings::get_bool(settings::Key::VrWhipCast) || hand_captured(h) || g.morph[h] < .5f || !hv.grip.valid) {
+        if (tilling || !morphing || !settings::get_bool(settings::Key::VrWhipCast) || hand_captured(h) || g.morph[h] < .5f || !hv.grip.valid) {
+            g.punch_ready[h] = true;
             g.swing_time[h] = 0;
             continue;
         }
         const V p = vec(hv.grip.pos);
+        if (smashing && !g.punch_ready[h] && dot(p-g.punch_contact[h],g.punch_direction[h]) < -.045f) g.punch_ready[h]=true;
         const double dt = g.swing_time[h] ? static_cast<double>(now - g.swing_time[h]) * 1e-9 : 0;
         if (dt > .003 && dt < .1 && now >= g.cut_cooldown) {
             const V v = (p - g.swing_prev[h]) * static_cast<float>(1 / dt);
@@ -660,7 +674,7 @@ void game_frame(::Ctx *c) {
                     contact=distance2<24.f*24.f&&toward>.2f*std::sqrt(velocity2*target2);
                 }
             }
-            if (contact && speed > vr_value("cut_speed", 1.8, 0.8, 5.0)) {
+            if (contact && (!smashing || g.punch_ready[h]) && speed > vr_value("cut_speed", 1.8, 0.8, 5.0)) {
                 if(smashing) aim::begin_vr_strike(now,smash_target,world_eye,world_direction);
                 pulse(hid::btn(hid::kBtnZR), now,h);
                 if (leafage) {
@@ -675,7 +689,8 @@ void game_frame(::Ctx *c) {
                     g.lash_ns[h] = now;
                     g.lash_dir[h] = aim.valid ? norm(forward) : norm(v);
                 }
-                g.cut_cooldown = now + 450000000ull;
+                g.cut_cooldown = now + (smashing ? 120000000ull : 450000000ull);
+                if(smashing) {g.punch_ready[h]=false;g.punch_contact[h]=p;g.punch_direction[h]=norm(v);g.pulse_until=now+50000000ull;}
                 xr::haptic(h, smashing?.6f:.35f, .05f);
                 NXLOG_I("vr", "gesture %s: %s swing %.1f m/s", cutting ? "cut" : smashing ? "rock smash" : "leafage", h ? "right" : "left", static_cast<double>(speed));
             }
@@ -752,6 +767,11 @@ void game_frame(::Ctx *c) {
     vr_inventory::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
     buttons|=vr_breath::buttons();
+    const bool tiller = g.tiller.update(now,head,left,right,tilling && !g.touching && !hand_captured(0) && !hand_captured(1) &&
+        g.morph[0]>.75f && g.morph[1]>.75f && settings::get_bool(settings::Key::VrWhipCast));
+    if(!tiller) g.tiller_next=0;
+    if(tiller && now>=g.tiller_next) {pulse(hid::btn(hid::kBtnZR),now);buttons|=hid::btn(hid::kBtnZR);g.tiller_next=now+850000000ull;}
+    if(tiller!=g.tilling) {g.tilling=tiller;if(tiller){xr::haptic(0,.22f,.035f);xr::haptic(1,.22f,.035f);}NXLOG_I("vr","rototiller gesture: %s",tiller?"rolling":"released");}
     xr::spatial_input(buttons,capture,now + 150000000ull);
     xr::set_spatial_scene(g.scene);
     for (int k = 0; k < 2; ++k) {   // the lifted HUD pieces are painted over with the world behind them in the eye images
@@ -760,7 +780,7 @@ void game_frame(::Ctx *c) {
         ui_layer::set_background_region(k, {r[0] - margin, r[1] - margin, r[2] + 2 * margin, r[3] + 2 * margin});
     }
 }
-void install(const FeatureInstall &in) { g.base = in.base; (void)vr_tool_mesh::boxing(); }
+void install(const FeatureInstall &in) { g.base = in.base; (void)vr_tool_mesh::boxing(); (void)vr_tool_mesh::rototiller(0); }
 void remove() {
     g.scene.count = 0;
     xr::set_spatial_scene(g.scene);

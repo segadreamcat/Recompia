@@ -29,6 +29,10 @@ std::vector<Vertex> load(const char* path) {
     return data;
 }
 } // namespace
+std::span<const Vertex> rototiller(int hand) {
+    static const auto left=load("assets/vr/rototiller-left.mesh"),right=load("assets/vr/rototiller-right.mesh");
+    return hand ? right : left;
+}
 std::span<const Vertex> boxing() {
     static const auto mesh = load("assets/vr/boxing.mesh");
     return mesh;

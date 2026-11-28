@@ -428,7 +428,7 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_backpack` | `1` | `1` `0` | `NXRT_PKP_VR_BACKPACK` | Reach behind your back, grip and bring the bag forward. Its item slots include a camera shortcut. Back reaches suppress ability morphs until release. |
 | `pkp` | `vr_wrist` | `1` | `1` `0` | `NXRT_PKP_VR_WRIST` | A wristwatch on the left hand shows the selected move; slide the right index finger across its face to change moves. |
 | `pkp` | `vr_floating_hud` | `1` | `1` `0` | `NXRT_PKP_VR_FLOATING_HUD` | In VR, conversations, menus, prompts and talk bubbles float in the world on a sheet in front of you that stays put while you look around, instead of being painted on your eyes. |
-| `pkp` | `vr_whip_cast` | `1` | `1` `0` | `NXRT_PKP_VR_WHIP_CAST` | Hold the right grip, pull the hand back and flick it forward to cast the selected move. The trigger still works. |
+| `pkp` | `vr_whip_cast` | `1` | `1` `0` | `NXRT_PKP_VR_WHIP_CAST` | Physical move gestures: grip to morph, then swing Cut/Leafage, punch Rock Smash or circle both arms for Rototiller. The trigger still works. |
 | `pkp` | `vr_hud_scale` | `1` | `0.35` to `1` (clamped into it) | `NXRT_PKP_VR_HUD_SCALE` | HUD size inside VR eye images; 0.55 keeps edge widgets in the binocular visible area, 1 keeps the native layout. |
 | `pkp` | `menu_mouse` | `1` | `1` `0` | `NXRT_PKP_MENU_MOUSE` | The mouse pointer in the game's menus. Next start. |
 | `pkp` | `menu_log` | `1` | a whole number | `NXRT_PKP_MENU_LOG` | Menu logging: 0 off, 1 what the pointer does (and the sort's and search's lists), 2 more detail, 3 the layout chain once a second. Next start. |

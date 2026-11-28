@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: add grip-morphed Rototiller claws and circular arm gestures; let distinct physical Rock Smash punches repeat faster.
+
 - VR: shorten breath collection, clean up held devices, theme the backpack red and white, lower the Surf seat and decouple head look from riding movement.
 
 - VR: reject voiced speech and cancel microphone suction when talking.
