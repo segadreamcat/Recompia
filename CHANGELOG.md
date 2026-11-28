@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: play a quick backpack flap opening after inventory readiness and flip open the pocket device shell.
+
 - VR: keep camera obstructions opaque in first person and require a longer, freshly armed breath gesture.
 
 - VR: add grip-morphed Rototiller claws and circular arm gestures; let distinct physical Rock Smash punches repeat faster.

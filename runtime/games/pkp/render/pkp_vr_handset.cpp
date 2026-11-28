@@ -25,9 +25,9 @@ struct State {
     V tip[2], center, right, up, normal, screen;
     int hand = 0;
     float width = .30f, height = .42f, screen_width = .24f, screen_height = .28f;
-    float hover_x = 0, hover_y = 0;
+    float shell = 0, hover_x = 0, hover_y = 0;
     bool hover = false;
-    uint64_t epoch = 0, since = 0, until = 0, pulse = 0, next = 0, touched = 0, free_since = 0;
+    uint64_t shell_since = 0, epoch = 0, since = 0, until = 0, pulse = 0, next = 0, touched = 0, free_since = 0;
 } g;
 std::atomic<bool> g_playing{false};
 void press(hid::NpadButtonBit bit, uint64_t now) {
@@ -38,6 +38,8 @@ void close() {
     g.free_since = 0;
     g.mode = Mode::Closed;
     g.hover = false;
+    g.shell = 0;
+    g.shell_since = 0;
     g.armed = true;
     menu_touch::cancel();
     menu_touch::set_active(false);
@@ -88,6 +90,7 @@ void game_frame(::Ctx*) {
                 NXLOG_I("vr", "pocket phone: drawing from hand %d", h);
             } else if (h == g.hand && g.mode == Mode::Open) {
                 g.mode = Mode::Closing;
+                g.shell_since = now;
                 g.since = now;
                 g.next = 0;
                 menu_touch::cancel();
@@ -105,6 +108,8 @@ void game_frame(::Ctx*) {
         if (d.y > -.35f || dot(d, forward) > .3f) {
             press(hid::kBtnPlus, now);
             g.mode = Mode::Opening;
+            g.shell = 0;
+            g.shell_since = 0;
             menu_touch::set_active(true);
             g.since = now;
             g.armed = true;
@@ -116,6 +121,7 @@ void game_frame(::Ctx*) {
         if (menu_has_selection()) {
             g.mode = Mode::Open;
             g.since = now;
+            g.shell_since = now;
             NXLOG_I("vr", "pocket phone: native menu ready");
         } else if (now - g.since > 2500000000ull)
             close();
@@ -145,6 +151,9 @@ void game_frame(::Ctx*) {
     }
     if (!vr_handset::active() || !holding.grip.valid)
         return;
+    float opening = g.shell_since ? std::clamp(static_cast<float>(now-g.shell_since)*1e-9f/.35f,0.f,1.f) : 0.f;
+    opening = opening*opening*(3-2*opening);
+    g.shell = g.mode == Mode::Closing ? 1-opening : opening;
     g.home = menu_touch::phone_home();
     g.width = g.home ? .30f : .46f;
     g.height = g.home ? .42f : .37f;
@@ -157,7 +166,7 @@ void game_frame(::Ctx*) {
     g.screen = g.center + g.up * (-.02f) + g.normal * .025f;
     g.hover = false;
     const int other = 1 - g.hand;
-    if (!g.tip_valid[other] || g.mode != Mode::Open)
+    if (!g.tip_valid[other] || g.mode != Mode::Open || g.shell < .95f)
         return;
     const V d = g.tip[other] - g.screen;
     const float x = dot(d, g.right), y = dot(d, g.up), depth = dot(d, g.normal);
@@ -232,7 +241,7 @@ void vr_handset::draw(xr::SpatialScene& scene) {
     // The imported case's raised detail remains behind the glass and a continuous bezel.
     writer.rounded_box(g.screen - g.normal * .003f, g.right, g.up, g.screen_width + .014f, g.screen_height + .014f,
                        .004f, .009f, {.018f, .023f, .03f});
-    quad(g.screen, g.screen_width, g.screen_height, {1, 1, 1}, 2);
+    if (g.shell > .85f) quad(g.screen, g.screen_width, g.screen_height, {1, 1, 1}, 2);
     float* r = scene.picture_rect + 4;
     const float scale = static_cast<float>(settings::get_double(settings::Key::VrHudScale));
     const float cx = g.home ? 1200.f / 1920 : 0, cy = g.home ? 280.f / 1080 : 0, cw = g.home ? 720.f / 1920 : 1,
@@ -246,6 +255,14 @@ void vr_handset::draw(xr::SpatialScene& scene) {
     const V back = g.screen - g.up * (g.screen_height * .5f + .033f);
     writer.rounded_box(back, g.right, g.up, .065f, .022f, .004f, .011f, {.025f, .03f, .04f});
     writer.rounded_box(back + g.normal * .003f, g.right, g.up, .026f, .003f, 0, .0015f, {.72f, .78f, .8f});
+    const float angle = g.shell*2.65f, lid_height = g.screen_height+.03f;
+    const V lid_up = g.up*std::cos(angle)-g.normal*std::sin(angle), lid_normal = cross(g.right,lid_up);
+    const V hinge = g.screen+g.up*(lid_height*.5f)+g.normal*.009f, lid = hinge-lid_up*(lid_height*.5f);
+    writer.rounded_box(hinge,g.right,g.up,.075f,.012f,.014f,.006f,{.025f,.03f,.04f});
+    writer.rounded_box(lid,g.right,lid_up,g.screen_width+.025f,lid_height,.009f,.014f,{.62f,.016f,.025f});
+    writer.rounded_box(lid-lid_normal*.005f,g.right,lid_up,g.screen_width+.007f,lid_height-.018f,0,.008f,{.75f,.78f,.74f});
+    writer.rounded_box(lid+lid_normal*.006f,g.right,lid_up,.048f,.048f,.002f,.024f,{.025f,.03f,.04f});
+    writer.rounded_box(lid+lid_normal*.008f,g.right,lid_up,.030f,.030f,0,.015f,{.9f,.92f,.88f});
     if (g.hover)
         quad(g.screen + g.right * g.hover_x + g.up * g.hover_y + g.normal * .003f, .007f, .007f, {.2f, .8f, 1}, 0);
 }

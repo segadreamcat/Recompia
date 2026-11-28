@@ -28,7 +28,7 @@ struct State {
     spatial::Vec3 tip[2];
     uint64_t base = 0;
     float forward_x = 0, forward_z = -1;
-    uint64_t since = 0, pulse_until = 0, buttons = 0, epoch = 0;
+    uint64_t open_since = 0, since = 0, pulse_until = 0, buttons = 0, epoch = 0;
     vr_inventory::Panel panel;
 } g;
 std::atomic<bool> g_playing{false};
@@ -41,6 +41,7 @@ void close() {
         NXLOG_I("vr", "back bag: closed from mode %d", static_cast<int>(g.mode));
     g.mode = Mode::Closed;
     g.panel = {};
+    g.open_since = 0;
     xr::attach_panel(-1, 0);
 }
 void frame(bool playing, double, play::GameFrame*) { g_playing = playing; }
@@ -111,6 +112,7 @@ void game_frame(::Ctx*) {
             NXLOG_I("vr", "back bag: opening native inventory");
             g.since = now;
             g.seen_menu = false;
+            g.open_since = 0;
             notices::post("vr-bag",
                           "Bag: use the item slots. Point at the camera beside the "
                           "bag and squeeze trigger for Photo Mode.",
@@ -120,9 +122,10 @@ void game_frame(::Ctx*) {
     }
     g.panel = {};
     if (g.mode == Mode::Bag && holding.grip.valid) {
-        if (menu_has_selection())
+        if (menu_has_selection()) {
+            if (!g.seen_menu) g.open_since = now;
             g.seen_menu = true;
-        else if ((g.seen_menu && now - g.since > 400000000ull) || (!g.seen_menu && now - g.since > 2000000000ull)) {
+        } else if ((g.seen_menu && now - g.since > 400000000ull) || (!g.seen_menu && now - g.since > 2000000000ull)) {
             close();
             return;
         }
@@ -130,7 +133,8 @@ void game_frame(::Ctx*) {
         for (int i = 0; i < 3; ++i)
             g.panel.center[i] = holding.grip.pos[i];
         g.panel.hand = g.hand;
-        g.panel.open = std::clamp(static_cast<float>(now - g.since) * 1e-9f / .45f, 0.f, 1.f);
+        // Start at native menu readiness so the transition cannot consume the visible opening.
+        g.panel.open = g.open_since ? std::clamp(static_cast<float>(now - g.open_since) * 1e-9f / .32f, 0.f, 1.f) : 0;
         g.panel.open = g.panel.open * g.panel.open * (3 - 2 * g.panel.open);
         const spatial::Vec3 normal{-fx, 0, -fz};
         for (int i = 0; i < 3; ++i)
@@ -158,7 +162,7 @@ void game_frame(::Ctx*) {
             }
         }
         g.grab_was = grabbing;
-        if (other.aim.valid && now - g.since > 400000000ull) {
+        if (other.aim.valid && g.panel.open > .9f) {
             const auto& a = other.aim;
             const float* aq = a.quat;
             const float ray[3] = {-2 * (aq[0] * aq[2] + aq[3] * aq[1]), -2 * (aq[1] * aq[2] - aq[3] * aq[0]),

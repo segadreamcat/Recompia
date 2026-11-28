@@ -57,7 +57,7 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
     }
     mesh.rounded_box(body + normal * .14f, right, up, .58f, .014f, 0, .007f, {.025f, .03f, .04f});
     // The native item slots sit inside the opening, with the front flap folded below them.
-    if (panel.open > .65f)
+    if (panel.open > .85f)
         mesh.quad(center, right, up, panel.width, panel.height, {1, 1, 1}, 2);
     float* r = scene.picture_rect + 4;
     const float scale = static_cast<float>(settings::get_double(settings::Key::VrHudScale));
@@ -72,6 +72,7 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
     mesh.rounded_box(clasp, right, flap_up, .074f, .074f, .008f, .037f, {.025f, .03f, .04f});
     mesh.rounded_box(clasp + flap_normal * .006f, right, flap_up, .048f, .048f, .004f, .024f, {.9f, .92f, .88f});
     mesh.rounded_box(clasp + flap_normal * .009f, right, flap_up, .023f, .023f, 0, .0115f, {.6f, .67f, .7f});
+    if (panel.open <= .85f) return;
     const Vec3 camera = center + right * (panel.width * .5f + .09f);
     mesh.rounded_box(camera, right, up, .12f, .09f, .018f, .014f, panel.camera_hover ? Vec3{.15f, .5f, .28f} : Vec3{.82f, .85f, .87f});
     mesh.rounded_box(camera + normal * .011f, right, up, .064f, .064f, .006f, .032f, {.025f, .035f, .05f});
