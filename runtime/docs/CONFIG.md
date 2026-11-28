@@ -415,9 +415,9 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `camera_shoulder_height` | `0` | `-1` to `2` (clamped into it) | `NXRT_PKP_CAMERA_SHOULDER_HEIGHT` | Over-the-shoulder camera: how far the view is moved up, in blocks (positive: up, 0: the game's own camera). |
 | `pkp` | `vr_first_person` | `1` | `1` `0` | `NXRT_PKP_VR_FIRST_PERSON` | In VR, use first person; right-stick click or F11 switches to the follow-camera position. |
 | `pkp` | `vr_auto_reading` | `0` | `1` `0` | `NXRT_PKP_VR_AUTO_READING` | In VR, show conversations and menus on a raised reading panel when camera controls are locked. |
-| `pkp` | `vr_swim_height` | `1.75` | `0.5` to `3.5` (clamped into it) | `NXRT_PKP_VR_SWIM_HEIGHT` | Surf rider eye height above the Lapras body origin, in blocks; the native body stays visible. |
+| `pkp` | `vr_swim_height` | `1.3` | `0.5` to `3.5` (clamped into it) | `NXRT_PKP_VR_SWIM_HEIGHT` | Surf rider eye height above the Lapras body origin, in blocks; the native body stays visible. |
 | `pkp` | `vr_swim_forward` | `-1.1` | `-2.5` to `2` (clamped into it) | `NXRT_PKP_VR_SWIM_FORWARD` | Surf rider eye offset along the Lapras body, in blocks; negative sits back behind the neck. |
-| `pkp` | `vr_head_steering` | `1` | `1` `0` | `NXRT_PKP_VR_HEAD_STEERING` | In VR, forward movement follows physical headset facing; turn your body to change walking direction. |
+| `pkp` | `vr_head_steering` | `1` | `1` `0` | `NXRT_PKP_VR_HEAD_STEERING` | In VR, forward movement follows physical headset facing; turn your body to change walking direction; Surf uses stick movement independent of head look. |
 | `pkp` | `vr_shortcuts` | `1` | `1` `0` | `NXRT_PKP_VR_SHORTCUTS` | VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot. |
 | `pkp` | `vr_sharpness` | `0` | `0` to `1` (clamped into it) | `NXRT_PKP_VR_SHARPNESS` | Contrast-adaptive sharpening of the headset world image, 0 off to 1 strongest; independent of desktop upscaling. |
 | `pkp` | `vr_petting` | `1` | `1` `0` | `NXRT_PKP_VR_PETTING` | Gentle controller rumble when stroking a nearby creature with a tracked hand. |

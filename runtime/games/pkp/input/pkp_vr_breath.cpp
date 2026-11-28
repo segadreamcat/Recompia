@@ -209,7 +209,7 @@ void game_frame(::Ctx*) {
         g.checked = now;
         return;
     }
-    if (g.held && ((now - g.last_noise > 1100000000ull && now - g.start > 3200000000ull) || now - g.start > 12000000000ull)) {
+    if (g.held && ((now - g.last_noise > 750000000ull && now - g.start > 2200000000ull) || now - g.start > 12000000000ull)) {
         g.held = false;
         g.run = 0;
         g.cooldown = now + 200000000ull;

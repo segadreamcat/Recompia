@@ -42,7 +42,7 @@ constexpr Color green{.14f, .65f, .19f};
 // the wheel's next / previous at 0x2f9030 change it). Cut is skill 5 (its action is 883).
 constexpr uint64_t kSelectedSkill = 0x3950 + 0x1a;
 constexpr uint8_t kCutSkill = 5, kLeafageSkill = 1, kSmashSkill = 4;   // Leafage is skill 1 (its action is 878)
-constexpr int kVineN = 33;   // shared rings along a smooth Leafage curve
+constexpr int kVineN = 49;   // shared rings along a smooth Leafage curve
 struct State {
     uint64_t base = 0, time = 0, epoch = 0, pulse_until = 0, pulse = 0, cooldown = 0, cast_start = 0, vine_start = 0;
     std::atomic<bool> playing{false};
@@ -416,19 +416,19 @@ void vine(const HandFrame &f, int h, float grow, uint64_t now) {
     const V c2 = tip - direction * (extent * .27f) + V{0, -extent * .12f * (1 - lash), 0};
     V rings[kVineN][8];
     const V chord = norm(tip - root);
-    V side = norm(cross(chord, std::fabs(chord.y) < .9f ? V{0, 1, 0} : V{1, 0, 0}));
+    const V hand_side = hand_dir(f, {1, 0, 0});
+    V side = hand_side - chord * dot(hand_side, chord);
+    if (length(side) < .1f) side = cross(chord, V{0, 0, 1});
+    side = norm(side);
     const V wave_side = side;
-    const V wave_up = norm(cross(chord, wave_side));
-    const float wave_time = static_cast<float>(std::fmod(now * 1e-9, 2 * kPi / 3.2));
-    const float amplitude = .018f * grow * (1 - .85f * lash);
+    const float wave_time = static_cast<float>(std::fmod(now * 1e-9, 2 * kPi / 2.6));
+    const float amplitude = .045f * grow * (1 - .90f * lash);
     for (int i = 0; i < kVineN; ++i) {
         const float u = static_cast<float>(i) / (kVineN - 1), v = 1 - u;
         const float envelope = std::sin(kPi * u), denv = kPi * std::cos(kPi * u);
-        const float phase = 3 * kPi * u - 3.2f * wave_time + h * 1.4f;
-        const float phase2 = phase + .9f;
-        const V wave = (wave_side * std::sin(phase) + wave_up * (.35f * std::sin(phase2))) * (amplitude * envelope);
-        const V dwave = (wave_side * (denv * std::sin(phase) + envelope * 3 * kPi * std::cos(phase)) +
-                        wave_up * (.35f * (denv * std::sin(phase2) + envelope * 3 * kPi * std::cos(phase2)))) * amplitude;
+        const float phase = 6 * kPi * u - 2.6f * wave_time + h * 1.4f;
+        const V wave = wave_side * (std::sin(phase) * amplitude * envelope);
+        const V dwave = wave_side * ((denv * std::sin(phase) + envelope * 6 * kPi * std::cos(phase)) * amplitude);
         const V center = root * (v*v*v) + c1 * (3*v*v*u) + c2 * (3*v*u*u) + tip * (u*u*u) + wave;
         const V tangent = norm((c1-root) * (3*v*v) + (c2-c1) * (6*v*u) + (tip-c2) * (3*u*u) + dwave);
         // Transport the cross section along the bend instead of restarting each cylinder's frame.

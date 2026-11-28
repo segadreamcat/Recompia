@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: shorten breath collection, clean up held devices, theme the backpack red and white, lower the Surf seat and decouple head look from riding movement.
+
 - VR: reject voiced speech and cancel microphone suction when talking.
 
 - VR: sustain breath suction, expose touchable phone footers, add a folding backpack and turn the lower rider seat with Lapras.

@@ -8,6 +8,7 @@
 #include "nxrt/qpc.h"
 #include "nxrt/screenshot.h"
 #include "nxrt/xr.h"
+#include "render/pkp_vr_avatar.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -40,7 +41,8 @@ void game_frame(::Ctx*) {
     if (!xr::wanted()) return;
     const bool enabled = settings::get_bool(settings::Key::VrShortcuts);
     xr::set_shortcuts_enabled(enabled);
-    xr::set_head_steering(settings::get_bool(settings::Key::VrHeadSteering));
+    // Head look is independent of the mount: its seat already follows body yaw.
+    xr::set_head_steering(settings::get_bool(settings::Key::VrHeadSteering) && !vr_avatar::swimming());
     xr::set_sharpness(static_cast<float>(settings::get_double(settings::Key::VrSharpness)));
     uint32_t commands = xr::take_commands();
     const bool view_key = key_state::down_by_name("F11"), shot_key = key_state::down_by_name("F12");

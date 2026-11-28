@@ -138,9 +138,9 @@ void game_frame(::Ctx*) {
         g.panel.bag_center[0] -= normal.x * .08f;
         g.panel.bag_center[1] += .02f;
         g.panel.bag_center[2] -= normal.z * .08f;
-        g.panel.center[0] = g.panel.bag_center[0] + normal.x * .14f;
-        g.panel.center[1] = g.panel.bag_center[1] + .12f;
-        g.panel.center[2] = g.panel.bag_center[2] + normal.z * .14f;
+        g.panel.center[0] = g.panel.bag_center[0] + normal.x * .18f;
+        g.panel.center[1] = g.panel.bag_center[1] + .17f;
+        g.panel.center[2] = g.panel.bag_center[2] + normal.z * .18f;
         g.panel.right[0] = -fz;
         g.panel.right[2] = fx;
         const auto& other = g.hand ? left : right;
@@ -205,9 +205,12 @@ void game_frame(::Ctx*) {
             return;
         }
         const auto& other = g.hand ? left : right;
-        const bool trigger = other.trigger > .6f;
-        if (trigger && !g.trigger && now - g.since > 500000000ull)
+        const bool trigger = other.trigger > .6f || holding.trigger > .6f;
+        if (trigger && !g.trigger && now - g.since > 500000000ull) {
             press(hid::kBtnA, now);
+            xr::haptic(g.hand, .28f, .035f);
+            NXLOG_I("vr", "held photo camera: shutter pressed");
+        }
         g.trigger = trigger;
     }
 }

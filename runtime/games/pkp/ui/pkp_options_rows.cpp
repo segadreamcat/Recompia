@@ -350,7 +350,7 @@ const Row kVr[] = {
 };
 
 const Row kController[] = {
-    key_row("VR Head Steering", "Forward movement follows the direction you physically face. Stick turning remains available.", settings::Key::VrHeadSteering),
+    key_row("VR Head Steering", "Walking follows physical head facing. Surf uses stick movement so you can look around freely.", settings::Key::VrHeadSteering),
     dynamic("Controller", "The controller that plays. All lets every connected controller play; pick one when other controllers on this PC belong to someone else.",
             controller_text, controller_max, ROW_INT(pad.controller)),
     choice("Face Buttons", "Switch keeps the buttons by position, Xbox by their letters.", {"Switch", "Xbox"}, 2, ROW_BOOL(pad.label_abxy)),

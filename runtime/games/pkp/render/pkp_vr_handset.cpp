@@ -147,7 +147,7 @@ void game_frame(::Ctx*) {
         return;
     g.home = menu_touch::phone_home();
     g.width = g.home ? .30f : .46f;
-    g.height = g.home ? .42f : .32f;
+    g.height = g.home ? .42f : .37f;
     g.screen_width = g.home ? .25f : .41f;
     g.screen_height = g.home ? .2777778f : .230625f;
     g.right = rotate(holding.grip.quat, {1, 0, 0});
@@ -226,10 +226,12 @@ void vr_handset::draw(xr::SpatialScene& scene) {
     for (size_t i = 0; i + 2 < mesh.size(); i += 3) {
         V p[3];
         for (int j = 0; j < 3; ++j)
-            p[j] = point(mesh[i + j].point[0] * g.width, mesh[i + j].point[1] * g.height, mesh[i + j].point[2] * .03f);
+            p[j] = point(mesh[i + j].point[0] * g.width, mesh[i + j].point[1] * g.height, mesh[i + j].point[2] * .018f);
         writer.triangle(p[0], p[1], p[2], vec(mesh[i].color));
     }
-    quad(g.screen - g.normal * .001f, g.screen_width + .008f, g.screen_height + .008f, {.025f, .03f, .035f}, 0);
+    // The imported case's raised detail remains behind the glass and a continuous bezel.
+    writer.rounded_box(g.screen - g.normal * .003f, g.right, g.up, g.screen_width + .014f, g.screen_height + .014f,
+                       .004f, .009f, {.018f, .023f, .03f});
     quad(g.screen, g.screen_width, g.screen_height, {1, 1, 1}, 2);
     float* r = scene.picture_rect + 4;
     const float scale = static_cast<float>(settings::get_double(settings::Key::VrHudScale));
@@ -241,8 +243,9 @@ void vr_handset::draw(xr::SpatialScene& scene) {
     r[3] = ch * .5625f * scale;
     // A physical back key stays available on pages that have no selectable back
     // pane.
-    quad(g.screen - g.up * (g.screen_height * .5f + .033f), .065f, .022f, {.045f, .05f, .055f}, 0);
-    quad(g.screen - g.up * (g.screen_height * .5f + .033f) + g.normal * .002f, .025f, .004f, {.65f, .7f, .75f}, 0);
+    const V back = g.screen - g.up * (g.screen_height * .5f + .033f);
+    writer.rounded_box(back, g.right, g.up, .065f, .022f, .004f, .011f, {.025f, .03f, .04f});
+    writer.rounded_box(back + g.normal * .003f, g.right, g.up, .026f, .003f, 0, .0015f, {.72f, .78f, .8f});
     if (g.hover)
         quad(g.screen + g.right * g.hover_x + g.up * g.hover_y + g.normal * .003f, .007f, .007f, {.2f, .8f, 1}, 0);
 }

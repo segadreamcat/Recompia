@@ -3,6 +3,8 @@
 #include "core/pkp_settings.h"
 #include "nxrt/spatial_mesh.h"
 #include "render/pkp_vr_tool_mesh.h"
+#include <algorithm>
+#include <array>
 #include <cmath>
 namespace nxrt::games::pkp::vr_backpack {
 void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
@@ -10,7 +12,7 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
     MeshWriter mesh(scene);
     const Vec3 center = vec(panel.center), right = vec(panel.right), up = vec(panel.up), normal = cross(right, up),
                body = vec(panel.bag_center);
-    const float angle = panel.open * 2.05f, c = std::cos(angle), s = std::sin(angle);
+    const float angle = panel.open * 2.65f, c = std::cos(angle), s = std::sin(angle);
     auto point = [&](const float* p, bool flap) {
         Vec3 v{p[0] * .64f, p[1] * .60f, p[2] * .27f};
         if (flap) {
@@ -22,10 +24,38 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
     };
     for (int part = 0; part < 2; ++part) {
         const auto vertices = part ? vr_tool_mesh::backpack_flap() : vr_tool_mesh::backpack();
-        for (size_t i = 0; i + 2 < vertices.size(); i += 3)
-            mesh.triangle(point(vertices[i].point, part != 0), point(vertices[i + 1].point, part != 0),
-                          point(vertices[i + 2].point, part != 0), vec(vertices[i].color));
+        for (size_t i = 0; i + 2 < vertices.size(); i += 3) {
+            const Vec3 triangle[] = {vec(vertices[i].point), vec(vertices[i + 1].point), vec(vertices[i + 2].point)};
+            const float tone = vertices[i].color[0];
+            const float light = std::clamp(tone / .31352f, .60f, 1.f);
+            auto emit = [&](const Vec3* polygon, int count, Vec3 color) {
+                auto at = [&](Vec3 v) {
+                    const float p[] = {v.x, v.y, v.z};
+                    return point(p, part != 0);
+                };
+                for (int j = 1; j + 1 < count; ++j)
+                    mesh.triangle(at(polygon[0]), at(polygon[j]), at(polygon[j + 1]), color);
+            };
+            if (tone < .03f) {
+                emit(triangle, 3, {.024f, .03f, .04f});
+                continue;
+            }
+            for (int half = 0; half < 2; ++half) {
+                std::array<Vec3, 4> polygon;
+                int count = 0;
+                for (int j = 0; j < 3; ++j) {
+                    const Vec3 a = triangle[j], b = triangle[(j + 1) % 3];
+                    const bool inside_a = half ? a.y >= 0 : a.y < 0, inside_b = half ? b.y >= 0 : b.y < 0;
+                    if (inside_a)
+                        polygon[count++] = a;
+                    if (inside_a != inside_b)
+                        polygon[count++] = a + (b - a) * (-a.y / (b.y - a.y));
+                }
+                emit(polygon.data(), count, (half ? Vec3{.68f, .018f, .03f} : Vec3{.88f, .90f, .86f}) * light);
+            }
+        }
     }
+    mesh.rounded_box(body + normal * .14f, right, up, .58f, .014f, 0, .007f, {.025f, .03f, .04f});
     // The native item slots sit inside the opening, with the front flap folded below them.
     if (panel.open > .65f)
         mesh.quad(center, right, up, panel.width, panel.height, {1, 1, 1}, 2);
@@ -35,11 +65,21 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
     r[1] = .5f - .28125f * scale;
     r[2] = scale;
     r[3] = .5625f * scale;
+    // A round clasp rides the flap rather than floating above the item display.
+    const float clasp_point[] = {0, .10f, .40f};
+    const Vec3 flap_up = up * c + normal * s, flap_normal = cross(right, flap_up);
+    const Vec3 clasp = point(clasp_point, true) + flap_normal * .006f;
+    mesh.rounded_box(clasp, right, flap_up, .074f, .074f, .008f, .037f, {.025f, .03f, .04f});
+    mesh.rounded_box(clasp + flap_normal * .006f, right, flap_up, .048f, .048f, .004f, .024f, {.9f, .92f, .88f});
+    mesh.rounded_box(clasp + flap_normal * .009f, right, flap_up, .023f, .023f, 0, .0115f, {.6f, .67f, .7f});
     const Vec3 camera = center + right * (panel.width * .5f + .09f);
-    mesh.quad(camera, right, up, .12f, .09f, panel.camera_hover ? Vec3{.12f, .4f, .22f} : Vec3{.06f, .07f, .09f});
+    mesh.rounded_box(camera, right, up, .12f, .09f, .018f, .014f, panel.camera_hover ? Vec3{.15f, .5f, .28f} : Vec3{.82f, .85f, .87f});
+    mesh.rounded_box(camera + normal * .011f, right, up, .064f, .064f, .006f, .032f, {.025f, .035f, .05f});
+    mesh.rounded_box(camera - right * .038f + up * .025f + normal * .011f, right, up, .018f, .009f, .002f, .003f, {1, .94f, .65f});
+    mesh.rounded_box(camera + right * .035f + up * .047f, right, up, .024f, .009f, .016f, .004f, {.7f, .025f, .03f});
     for (int i = 0; i < 16; ++i) {
         const float a = i * 6.2831853f / 16, b = (i + 1) * 6.2831853f / 16;
-        const Vec3 at = camera + normal * .002f;
+        const Vec3 at = camera + normal * .015f;
         mesh.triangle(at, at + (right * std::cos(a) + up * std::sin(a)) * .025f, at + (right * std::cos(b) + up * std::sin(b)) * .025f,
                       {.1f, .5f, .65f});
     }
