@@ -128,6 +128,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/render/pkp_vr_avatar.cpp"
         "${_pkp}/render/pkp_vr_hands.cpp"
         "${_pkp}/render/pkp_vr_tool_mesh.cpp"
+        "${_pkp}/render/pkp_vr_handset.cpp"
         "${_pkp}/render/pkp_vr_petting.cpp"
         "${_pkp}/core/pkp_vr_unlock.cpp"
         "${_pkp}/render/pkp_view_projection.cpp"
@@ -147,6 +148,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/input/pkp_baked_prompts.cpp"
         # ui
         "${_pkp}/ui/pkp_menu.cpp"
+        "${_pkp}/ui/pkp_menu_touch.cpp"
         "${_pkp}/ui/pkp_menu_scan.cpp"
         "${_pkp}/ui/pkp_menu_draw.cpp"
         "${_pkp}/ui/pkp_menu_pick.cpp"

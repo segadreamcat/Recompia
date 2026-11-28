@@ -11,6 +11,7 @@
 #include "nxrt/qpc.h"
 #include "nxrt/xr.h"
 #include "ui/pkp_menu.h"
+#include "render/pkp_vr_handset.h"
 #include <atomic>
 #include <cmath>
 namespace nxrt::games::pkp {
@@ -76,7 +77,7 @@ void game_frame(::Ctx *) {
     const float dx = hv.grip.pos[0] - head.center[0],
                 dy = hv.grip.pos[1] - head.center[1],
                 dz = hv.grip.pos[2] - head.center[2];
-    behind[h] = dx * fx + dz * fz < -.08f && dy > -.7f && dy < .3f &&
+    behind[h] = !vr_handset::captured(h) && dx * fx + dz * fz < -.08f && dy > -.7f && dy < .3f &&
                 dx * dx + dz * dz < .85f * .85f;
     const bool held = hv.squeeze > .5f;
     // Capture even before the squeeze: no morph animation may begin inside the

@@ -10,6 +10,7 @@
 #include "input/pkp_play.h"
 #include "input/pkp_aim.h"
 #include "input/pkp_vr_inventory.h"
+#include "render/pkp_vr_handset.h"
 #include "input/pkp_vr_breath.h"
 #include "render/pkp_vr_camera.h"
 #include "render/pkp_vr_avatar.h"
@@ -18,6 +19,7 @@
 #include "nxrt/qpc.h"
 #include "nxrt/config.h"
 #include "nxrt/xr.h"
+#include "nxrt/spatial_math.h"
 #include "nxrt/ui_layer.h"
 #include "ui/pkp_menu.h"
 #include <algorithm>
@@ -29,25 +31,8 @@
 namespace nxrt::games::pkp {
 namespace {
 constexpr float kPi = 3.14159265359f;
-struct V {
-    float x = 0, y = 0, z = 0;
-};
-V operator+(V a, V b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-V operator-(V a, V b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-V operator*(V a, float s) { return {a.x * s, a.y * s, a.z * s}; }
-float dot(V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-V cross(V a, V b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-float length(V a) { return std::sqrt(dot(a, a)); }
-V norm(V a) {
-    float l = length(a);
-    return l > .0001f ? a * (1 / l) : V{0, 1, 0};
-}
-V vec(const float *p) { return {p[0], p[1], p[2]}; }
-V rotate(const float *q, V v) {
-    V u{q[0], q[1], q[2]};
-    V t = cross(u, v) * 2;
-    return v + t * q[3] + cross(u, t);
-}
+using namespace nxrt::spatial;
+using V = Vec3;
 struct Color {
     float r, g, b;
 };
@@ -87,6 +72,7 @@ struct State {
     uint64_t swing_time[2] = {}, cut_cooldown = 0;
     xr::SpatialScene scene;
 } g;
+bool hand_captured(int hand) {return vr_inventory::captured(hand)||vr_handset::captured(hand);}
 void triangle(V a, V b, V c, Color color, float picture = 0, V ua = {}, V ub = {}, V uc = {}) {
     auto &s = g.scene;
     if (s.count + 3 > xr::SpatialScene::kMaxVertices)
@@ -351,6 +337,7 @@ void bag_sheet(const vr_inventory::Panel &panel) {
     tube(camera+normal*.004f,camera+normal*.018f,.047f,.047f,{.12f,.55f,.7f});
 }
 void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const float *hole) {
+    if(vr_handset::active()) { vr_handset::draw(g.scene); return; }
     const auto panel=vr_inventory::panel();
     if(panel.active) { bag_sheet(panel); return; }
     if(vr_inventory::hide_models()) return;
@@ -438,10 +425,20 @@ void vine(const HandFrame &f, int h, float grow, uint64_t now) {
     V rings[kVineN][8];
     const V chord = norm(tip - root);
     V side = norm(cross(chord, std::fabs(chord.y) < .9f ? V{0, 1, 0} : V{1, 0, 0}));
+    const V wave_side = side;
+    const V wave_up = norm(cross(chord, wave_side));
+    const float wave_time = static_cast<float>(std::fmod(now * 1e-9, 2 * kPi / 3.2));
+    const float amplitude = .018f * grow * (1 - .85f * lash);
     for (int i = 0; i < kVineN; ++i) {
         const float u = static_cast<float>(i) / (kVineN - 1), v = 1 - u;
-        const V center = root * (v*v*v) + c1 * (3*v*v*u) + c2 * (3*v*u*u) + tip * (u*u*u);
-        const V tangent = norm((c1-root) * (3*v*v) + (c2-c1) * (6*v*u) + (tip-c2) * (3*u*u));
+        const float envelope = std::sin(kPi * u), denv = kPi * std::cos(kPi * u);
+        const float phase = 3 * kPi * u - 3.2f * wave_time + h * 1.4f;
+        const float phase2 = phase + .9f;
+        const V wave = (wave_side * std::sin(phase) + wave_up * (.35f * std::sin(phase2))) * (amplitude * envelope);
+        const V dwave = (wave_side * (denv * std::sin(phase) + envelope * 3 * kPi * std::cos(phase)) +
+                        wave_up * (.35f * (denv * std::sin(phase2) + envelope * 3 * kPi * std::cos(phase2)))) * amplitude;
+        const V center = root * (v*v*v) + c1 * (3*v*v*u) + c2 * (3*v*u*u) + tip * (u*u*u) + wave;
+        const V tangent = norm((c1-root) * (3*v*v) + (c2-c1) * (6*v*u) + (tip-c2) * (3*u*u) + dwave);
         // Transport the cross section along the bend instead of restarting each cylinder's frame.
         side = norm(side - tangent * dot(side, tangent));
         const V up = cross(tangent, side);
@@ -478,6 +475,7 @@ void reset_interaction() {
     }
     uint64_t buttons=0,capture=0;
     vr_inventory::merge_input(buttons,capture);
+    vr_handset::merge_input(buttons,capture);
     buttons|=vr_breath::buttons();
     xr::spatial_input(buttons,capture,qpc::now_ns()+100000000ull);
 }
@@ -490,13 +488,19 @@ void game_frame(::Ctx *c) {
     std::fill(std::begin(g.scene.picture_rect), std::end(g.scene.picture_rect), 0.f);
     const auto head = xr::head_view();
     const auto left = xr::hand_view(0), right = xr::hand_view(1);
+    const HandFrame left_frame = hand_frame(left, 0), right_frame = hand_frame(right, 1);
+    for(int h=0;h<2;++h) {
+        const auto &f=h?right_frame:left_frame;const auto &hv=h?right:left;
+        const V tip=index_tip(f,hv.trigger);const float point[]={tip.x,tip.y,tip.z};
+        vr_handset::fingertip(h,point,f.valid);
+    }
     const bool active =
-        xr::running() && head.valid && g.playing && settings::get_bool(settings::Key::VrFirstPerson) && !menu_has_selection() && !vr_avatar::swimming();
+        xr::running() && head.valid && g.playing && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !menu_has_selection() && !vr_avatar::swimming();
     if (!active) {
         reset_interaction();
         // menus and conversations (the game does not count those as play): no hands, but the 2D layer still floats in the world
         const bool sheet = xr::running() && head.valid && settings::get_bool(settings::Key::VrFirstPerson) &&
-                           (settings::get_bool(settings::Key::VrFloatingHud) || vr_inventory::panel().active || vr_inventory::hide_models());
+                           (settings::get_bool(settings::Key::VrFloatingHud) || vr_handset::active() || vr_inventory::panel().active || vr_inventory::hide_models());
         static int was = -1;
         if (was != (sheet ? 1 : 0)) NXLOG_I("vr", "floating HUD %s (menu or conversation)", sheet ? "on" : "off");
         was = sheet ? 1 : 0;
@@ -507,13 +511,17 @@ void game_frame(::Ctx *c) {
             hud_band(hud);
             std::copy(hud, hud + 4, g.scene.picture_rect + 4);
             hud_sheet(head, now, hud, nullptr);
+            if(vr_handset::active() && !vr_avatar::swimming()) {
+                if(left_frame.valid)glove(left_frame,left);
+                if(right_frame.valid)glove(right_frame,right);
+            }
         } else {
             g.ui_placed = false;
         }
         xr::set_spatial_scene(g.scene);
         ui_layer::set_background_region(0, {});
         const float *r = g.scene.picture_rect + 4;
-        ui_layer::set_background_region(1, r[2] > 0 ? ui_layer::Region{r[0], r[1], r[2], r[3]} : ui_layer::Region{});
+        ui_layer::set_background_region(1, vr_handset::active() ? ui_layer::Region{0,0,1,1} : (r[2] > 0 ? ui_layer::Region{r[0], r[1], r[2], r[3]} : ui_layer::Region{}));
         return;
     }
     if (head.reference_epoch != g.epoch) {
@@ -521,7 +529,6 @@ void game_frame(::Ctx *c) {
         reset_interaction();
         g.vine_start = 0;
     }
-    const HandFrame left_frame = hand_frame(left, 0), right_frame = hand_frame(right, 1);
     const uint64_t character = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
     const uint8_t skill = guest::ok(character + kSelectedSkill, 1) ? guest::rd<uint8_t>(character + kSelectedSkill) : 0;
     if (skill != g.skill) NXLOG_I("vr", "selected move %u", skill);
@@ -535,12 +542,12 @@ void game_frame(::Ctx *c) {
         last = now;
         for (int h = 0; h < 2; ++h) {
             const xr::HandView &hv = h ? right : left;
-            if (morphing && !vr_inventory::captured(h) && hv.squeeze > .6f) g.raised_until[h] = now + 300000000ull;
-            if (vr_inventory::captured(h)) {
+            if (morphing && !hand_captured(h) && hv.squeeze > .6f) g.raised_until[h] = now + 300000000ull;
+            if (hand_captured(h)) {
                 g.raised_until[h]=0;g.morph[h]=0;g.lash_ns[h]=0;
                 if(g.pulse_hand==h)g.pulse_until=0;
             }
-            const bool claws = morphing && !vr_inventory::captured(h) && now < g.raised_until[h];
+            const bool claws = morphing && !hand_captured(h) && now < g.raised_until[h];
             g.morph[h] = std::clamp(g.morph[h] + (claws ? dt : -dt) / .35f, 0.f, 1.f);
         }
     }
@@ -578,7 +585,7 @@ void game_frame(::Ctx *c) {
         r[2] = native[2] * scale;
         r[3] = native[3] * scale;
     };
-    const bool sheet = (settings::get_bool(settings::Key::VrFloatingHud) || vr_inventory::panel().active || vr_inventory::hide_models());
+    const bool sheet = (settings::get_bool(settings::Key::VrFloatingHud) || vr_handset::active() || vr_inventory::panel().active || vr_inventory::hide_models());
     Watch w{};
     if (wrist) {
         // Smartwatch scrolling: rest the right index fingertip on the face and slide it toward the fingers (next move) or the elbow
@@ -619,7 +626,7 @@ void game_frame(::Ctx *c) {
     uint64_t capture = g.touching ? hid::btn(hid::kBtnZR) : 0;
     for (int h = 0; h < 2; ++h) {   // with Cut or Leafage selected the grips grow claws or vines; a quick tap is still L or R
         const xr::HandView &hv = h ? right : left;
-        if (!morphing || vr_inventory::captured(h) || !hv.grip.valid) {
+        if (!morphing || hand_captured(h) || !hv.grip.valid) {
             g.grip_tap_was[h] = false;
             continue;
         }
@@ -632,7 +639,7 @@ void game_frame(::Ctx *c) {
     // Cut by swinging: a fast swing of either hand while it is a blade uses the move.
     for (int h = 0; h < 2; ++h) {
         const xr::HandView &hv = h ? right : left;
-        if (!morphing || !settings::get_bool(settings::Key::VrWhipCast) || vr_inventory::captured(h) || g.morph[h] < .5f || !hv.grip.valid) {
+        if (!morphing || !settings::get_bool(settings::Key::VrWhipCast) || hand_captured(h) || g.morph[h] < .5f || !hv.grip.valid) {
             g.swing_time[h] = 0;
             continue;
         }
@@ -689,7 +696,7 @@ void game_frame(::Ctx *c) {
     if(g.action!=action) NXLOG_I("vr","diagnostic native action %u",action);
     g.action = action;
     const bool whip_controls =
-        settings::get_bool(settings::Key::VrWhipCast) && play_camera_free() && right.grip.valid && !g.touching && !morphing && !vr_inventory::captured(1);
+        settings::get_bool(settings::Key::VrWhipCast) && play_camera_free() && right.grip.valid && !g.touching && !morphing && !hand_captured(1);
     if (whip_controls) {
         capture |= hid::btn(hid::kBtnR);
         const bool held = right.squeeze > .65f;
@@ -750,6 +757,7 @@ void game_frame(::Ctx *c) {
     }
     uint64_t buttons=now < g.pulse_until ? g.pulse : 0;
     vr_inventory::merge_input(buttons,capture);
+    vr_handset::merge_input(buttons,capture);
     buttons|=vr_breath::buttons();
     xr::spatial_input(buttons,capture,now + 150000000ull);
     xr::set_spatial_scene(g.scene);

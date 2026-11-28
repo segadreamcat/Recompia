@@ -2,6 +2,7 @@
 // Game layer, the mouse in the game's menus: the game's menus over play (menu_in_game; split out of pkp_menu.cpp).
 #include "ui/pkp_menu.h"
 #include "ui/pkp_menu_internal.h"
+#include "ui/pkp_menu_touch.h"
 #include "input/pkp_play.h"
 
 #include <cstdio>
@@ -29,6 +30,7 @@ bool menu_in_game(bool in_game) {
     State& s = st();
     constexpr int kPollFrames = 6, kOpenHits = 2, kCloseFrames = 10;
     g_frame.fetch_add(1, std::memory_order_relaxed);     // the drawn set's clock (once per play-mode frame)
+    menu_touch::frame();
     const bool scanned = s.frame_scanned, scanned_present = s.frame_present;
     s.frame_scanned = false;
     if (s.log_level >= 3) {   // once a second: why the menu code does or does not look at this frame

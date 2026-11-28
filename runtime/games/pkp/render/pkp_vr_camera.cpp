@@ -21,6 +21,7 @@
 #include "core/pkp_player_pose.h"
 #include "input/pkp_play.h"
 #include "input/pkp_vr_inventory.h"
+#include "render/pkp_vr_handset.h"
 #include "ui/pkp_menu.h"
 #include "nxrt/ui_layer.h"
 #include "core/pkp_view_offset.h"
@@ -330,7 +331,7 @@ void game_frame(::Ctx* c) {
     const bool locked = (input_flags & layout::kInputLockBit) != 0;
     // The reading-panel preference applies to selectable screens and tutorial popups too. Opening the bag must not force
     // a mode change when the player chose to stay in the world.
-    if (world && !vr_inventory::panel().active && settings::get_bool(settings::Key::VrAutoReading) &&
+    if (world && !vr_handset::active() && !vr_inventory::panel().active && settings::get_bool(settings::Key::VrAutoReading) &&
         ((follow && (input_flags & 0x08)) || g.selection_menu.load(std::memory_order_relaxed) ||
          !g.playing.load(std::memory_order_relaxed) || !play_camera_free() || locked)) world = false;
     if (vr_inventory::photo_panel()) world = false;

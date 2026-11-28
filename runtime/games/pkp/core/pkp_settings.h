@@ -45,6 +45,7 @@ enum class Key : uint8_t {
     VrHands,
     VrBreathInhale,
     VrBreathSensitivity,
+    VrPocketDex,
     VrBackpack,
     VrWrist,
     VrFloatingHud,

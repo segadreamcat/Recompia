@@ -7,4 +7,5 @@ struct Vertex {
 };
 // Optional user-supplied view-model asset; not game data. Empty when unavailable.
 std::span<const Vertex> boxing();
+std::span<const Vertex> pokedex();
 } // namespace nxrt::games::pkp::vr_tool_mesh

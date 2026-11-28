@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pocket-drawn native menu display. Menu data and selection remain owned by the
+// game.
+#include "render/pkp_vr_handset.h"
+#include "core/pkp_settings.h"
+#include "input/pkp_vr_inventory.h"
+#include "nxrt/input_source.h"
+#include "nxrt/log.h"
+#include "nxrt/qpc.h"
+#include "nxrt/spatial_math.h"
+#include "render/pkp_vr_tool_mesh.h"
+#include "ui/pkp_menu.h"
+#include "ui/pkp_menu_touch.h"
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+namespace nxrt::games::pkp {
+namespace {
+using namespace nxrt::spatial;
+using V = Vec3;
+enum class Mode { Closed, Drawing, Opening, Open, Closing };
+struct State {
+    Mode mode = Mode::Closed;
+    bool grip[2] = {}, owned[2] = {}, tip_valid[2] = {}, armed = true, home = true;
+    V tip[2], center, right, up, normal, screen;
+    int hand = 0;
+    float width = .30f, height = .42f, screen_width = .24f, screen_height = .28f;
+    float hover_x = 0, hover_y = 0;
+    bool hover = false;
+    uint64_t epoch = 0, since = 0, until = 0, pulse = 0, next = 0, touched = 0, free_since = 0;
+} g;
+std::atomic<bool> g_playing{false};
+void press(hid::NpadButtonBit bit, uint64_t now) {
+    g.pulse = hid::btn(bit);
+    g.until = now + 100000000ull;
+}
+void close() {
+    g.free_since = 0;
+    g.mode = Mode::Closed;
+    g.hover = false;
+    g.armed = true;
+    menu_touch::cancel();
+    menu_touch::set_active(false);
+}
+void frame(bool playing, double, play::GameFrame*) { g_playing = playing; }
+void game_frame(::Ctx*) {
+    const uint64_t now = qpc::now_ns();
+    const auto head = xr::head_view();
+    if (!xr::running() || !head.valid || !settings::get_bool(settings::Key::VrPocketDex) ||
+        !settings::get_bool(settings::Key::VrFirstPerson)) {
+        close();
+        g.owned[0] = g.owned[1] = false;
+        return;
+    }
+    if (g.epoch != head.reference_epoch) {
+        close();
+        g.epoch = head.reference_epoch;
+    }
+    V forward = rotate(head.quat, {0, 0, -1});
+    forward.y = 0;
+    const float length = std::sqrt(dot(forward, forward));
+    if (length < .15f)
+        return;
+    forward = forward * (1 / length);
+    const V side{-forward.z, 0, forward.x};
+    bool pocket[2] = {};
+    for (int h = 0; h < 2; ++h) {
+        const auto hand = xr::hand_view(h);
+        if (!hand.grip.valid) {
+            g.grip[h] = g.owned[h] = false;
+            continue;
+        }
+        const V d = vec(hand.grip.pos) - vec(head.center);
+        const float lateral = std::fabs(dot(d, side)), front = dot(d, forward);
+        pocket[h] = d.y > -1.15f && d.y < -.42f && lateral > .18f && lateral < .7f && front > -.2f && front < .28f;
+        const bool held = hand.squeeze > .5f;
+        if (pocket[h])
+            g.owned[h] = true;
+        else if (!held)
+            g.owned[h] = false;
+        if (held && !g.grip[h] && pocket[h]) {
+            if (g.mode == Mode::Closed && g_playing && !menu_has_selection() && !vr_inventory::panel().active &&
+                !vr_inventory::photo_panel()) {
+                g.mode = Mode::Drawing;
+                g.hand = h;
+                g.since = now;
+                xr::haptic(h, .16f, .03f);
+                NXLOG_I("vr", "pocket phone: drawing from hand %d", h);
+            } else if (h == g.hand && g.mode == Mode::Open) {
+                g.mode = Mode::Closing;
+                g.since = now;
+                g.next = 0;
+                menu_touch::cancel();
+            }
+        }
+        g.grip[h] = held;
+    }
+    const auto holding = xr::hand_view(g.hand);
+    if (g.mode == Mode::Drawing) {
+        if (!holding.grip.valid || now - g.since > 3000000000ull) {
+            close();
+            return;
+        }
+        const V d = vec(holding.grip.pos) - vec(head.center);
+        if (d.y > -.35f || dot(d, forward) > .3f) {
+            press(hid::kBtnPlus, now);
+            g.mode = Mode::Opening;
+            menu_touch::set_active(true);
+            g.since = now;
+            g.armed = true;
+            NXLOG_I("vr", "pocket phone: opening native menu");
+        } else if (!g.grip[g.hand])
+            close();
+    }
+    if (g.mode == Mode::Opening) {
+        if (menu_has_selection()) {
+            g.mode = Mode::Open;
+            g.since = now;
+            NXLOG_I("vr", "pocket phone: native menu ready");
+        } else if (now - g.since > 2500000000ull)
+            close();
+    }
+    // App transitions briefly resume the follow-camera input before the next screen opens.
+    // Require sustained free play before dropping the held device, rather than treating that transition as a close.
+    if (g_playing && !menu_has_selection()) {
+        if (!g.free_since)
+            g.free_since = now;
+    } else
+        g.free_since = 0;
+    if (g.mode == Mode::Closing) {
+        if (g.free_since && now - g.free_since > 650000000ull) {
+            close();
+            NXLOG_I("vr", "pocket phone: stowed");
+        } else if (now - g.since > 5000000000ull)
+            close();
+        else if (!g.free_since && now >= g.next) {
+            press(hid::kBtnB, now);
+            g.next = now + 350000000ull;
+        }
+    }
+    if (g.mode == Mode::Open && g.free_since && now - g.free_since > 1500000000ull) {
+        NXLOG_I("vr", "pocket phone: native menu closed");
+        close();
+        return;
+    }
+    if (!vr_handset::active() || !holding.grip.valid)
+        return;
+    g.home = menu_touch::phone_home();
+    g.width = g.home ? .30f : .46f;
+    g.height = g.home ? .42f : .32f;
+    g.screen_width = g.home ? .24f : .41f;
+    g.screen_height = g.home ? .28f : .230625f;
+    g.right = rotate(holding.grip.quat, {1, 0, 0});
+    g.up = rotate(holding.grip.quat, {0, 1, 0});
+    g.normal = rotate(holding.grip.quat, {0, 0, 1});
+    g.center = vec(holding.grip.pos) + g.up * (g.height * .32f) + g.normal * .045f;
+    g.screen = g.center + g.up * (-.02f) + g.normal * .045f;
+    g.hover = false;
+    const int other = 1 - g.hand;
+    if (!g.tip_valid[other] || g.mode != Mode::Open)
+        return;
+    const V d = g.tip[other] - g.screen;
+    const float x = dot(d, g.right), y = dot(d, g.up), depth = dot(d, g.normal);
+    if (depth > .035f || std::fabs(x) > g.width * .6f || std::fabs(y) > g.height * .6f)
+        g.armed = true;
+    const bool over = std::fabs(x) < g.screen_width * .5f && std::fabs(y) < g.screen_height * .5f;
+    g.hover = over && depth > -.025f && depth < .05f;
+    g.hover_x = x;
+    g.hover_y = y;
+    if (!g.armed || depth < -.025f || depth > .014f || now - g.touched < 250000000ull)
+        return;
+    const bool back = std::fabs(x) < .045f && y < -g.screen_height * .5f - .015f && y > -g.screen_height * .5f - .052f;
+    if (over) {
+        const float u = x / g.screen_width + .5f, v = .5f - y / g.screen_height;
+        if (menu_touch::request(g.home ? 1224 + u * 610 : u * 1920, g.home ? 280 + v * 712 : v * 1080)) {
+            g.armed = false;
+            g.touched = now;
+            xr::haptic(other, .18f, .025f);
+        }
+    } else if (back) {
+        menu_touch::cancel();
+        press(hid::kBtnB, now);
+        g.armed = false;
+        g.touched = now;
+        xr::haptic(other, .15f, .025f);
+    }
+}
+void install(const FeatureInstall&) { (void)vr_tool_mesh::pokedex(); }
+void remove() {
+    close();
+    g = {};
+    g_playing = false;
+}
+} // namespace
+bool vr_handset::active() { return g.mode == Mode::Opening || g.mode == Mode::Open || g.mode == Mode::Closing; }
+bool vr_handset::captured(int hand) { return hand >= 0 && hand < 2 && (g.owned[hand] || g.mode != Mode::Closed); }
+void vr_handset::fingertip(int hand, const float point[3], bool valid) {
+    if (hand < 0 || hand > 1)
+        return;
+    g.tip_valid[hand] = valid;
+    if (valid)
+        g.tip[hand] = vec(point);
+}
+void vr_handset::merge_input(uint64_t& buttons, uint64_t& capture) {
+    if (g.mode != Mode::Closed)
+        capture |= hid::btn(hid::kBtnL) | hid::btn(hid::kBtnR) | hid::btn(hid::kBtnZR) | hid::btn(hid::kBtnZL);
+    else
+        for (int h = 0; h < 2; ++h)
+            if (g.owned[h])
+                capture |= hid::btn(h ? hid::kBtnR : hid::kBtnL);
+    if (qpc::now_ns() < g.until)
+        buttons |= g.pulse;
+    buttons |= menu_touch::buttons();
+}
+void vr_handset::draw(xr::SpatialScene& scene) {
+    if (!active() || !xr::hand_view(g.hand).grip.valid)
+        return;
+    auto point = [](float x, float y, float z) { return g.center + g.right * x + g.up * y + g.normal * z; };
+    auto tri = [&](V a, V b, V c, V color, float picture = 0, V ua = V{}, V ub = V{}, V uc = V{}) {
+        if (scene.count + 3 > xr::SpatialScene::kMaxVertices)
+            return;
+        const V p[] = {a, b, c}, uv[] = {ua, ub, uc};
+        for (int i = 0; i < 3; ++i)
+            scene.vertices[scene.count++] = {{p[i].x, p[i].y, p[i].z}, {color.x, color.y, color.z, 1}, {uv[i].x, uv[i].y}, picture};
+    };
+    auto quad = [&](V c, float w, float h, V color, float picture) {
+        const V a = c - g.right * (w * .5f) + g.up * (h * .5f), b = a - g.up * h, d = a + g.right * w, e = b + g.right * w;
+        tri(a, b, e, color, picture, {0, 0, 0}, {0, 1, 0}, {1, 1, 0});
+        tri(a, e, d, color, picture, {0, 0, 0}, {1, 1, 0}, {1, 0, 0});
+    };
+    const auto mesh = vr_tool_mesh::pokedex();
+    if (mesh.empty())
+        quad(g.center, g.width, g.height, {.65f, .015f, .02f}, 0);
+    for (size_t i = 0; i + 2 < mesh.size(); i += 3) {
+        V p[3];
+        for (int j = 0; j < 3; ++j)
+            p[j] = point(mesh[i + j].point[0] * g.width, mesh[i + j].point[1] * g.height, mesh[i + j].point[2] * .03f);
+        tri(p[0], p[1], p[2], vec(mesh[i].color));
+    }
+    quad(g.screen - g.normal * .001f, g.screen_width + .008f, g.screen_height + .008f, {.025f, .03f, .035f}, 0);
+    quad(g.screen, g.screen_width, g.screen_height, {1, 1, 1}, 2);
+    float* r = scene.picture_rect + 4;
+    const float scale = static_cast<float>(settings::get_double(settings::Key::VrHudScale));
+    const float cx = g.home ? 1224.f / 1920 : 0, cy = g.home ? 280.f / 1080 : 0, cw = g.home ? 610.f / 1920 : 1,
+                ch = g.home ? 712.f / 1080 : 1;
+    r[0] = .5f + (cx - .5f) * scale;
+    r[1] = .5f + (cy - .5f) * .5625f * scale;
+    r[2] = cw * scale;
+    r[3] = ch * .5625f * scale;
+    // A physical back key stays available on pages that have no selectable back
+    // pane.
+    quad(g.screen - g.up * (g.screen_height * .5f + .033f), .065f, .022f, {.045f, .05f, .055f}, 0);
+    quad(g.screen - g.up * (g.screen_height * .5f + .033f) + g.normal * .002f, .025f, .004f, {.65f, .7f, .75f}, 0);
+    if (g.hover)
+        quad(g.screen + g.right * g.hover_x + g.up * g.hover_y + g.normal * .003f, .007f, .007f, {.2f, .8f, 1}, 0);
+}
+const Feature kVrHandsetFeature = {
+    .name = "vr_handset", .install = &install, .remove = &remove, .frame = &frame, .game_frame = &game_frame};
+} // namespace nxrt::games::pkp
