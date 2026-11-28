@@ -7,5 +7,11 @@
 namespace nxrt::games::pkp {
 
 extern const Feature kAimFeature;
+namespace aim {
+// Freeze a VR gesture's ray until the native action takes ownership; returns the solid block centre.
+bool begin_vr_strike(uint64_t now_ns, float target[3], const float *eye = nullptr, const float *direction = nullptr);
+// Probe the same native target without committing an attack.
+bool vr_target(float target[3], const float *eye = nullptr, const float *direction = nullptr);
+}
 
 }  // namespace nxrt::games::pkp

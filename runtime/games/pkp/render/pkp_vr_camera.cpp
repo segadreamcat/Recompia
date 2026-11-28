@@ -18,7 +18,9 @@
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
+#include "core/pkp_player_pose.h"
 #include "input/pkp_play.h"
+#include "input/pkp_vr_inventory.h"
 #include "ui/pkp_menu.h"
 #include "nxrt/ui_layer.h"
 #include "core/pkp_view_offset.h"
@@ -72,7 +74,7 @@ struct State {
     // one OpenXR frame's camera: both eyes from the same character position and yaw (the game moves between the two eye frames)
     std::atomic<bool> playing{false};
     std::atomic<bool> selection_menu{false};
-    bool scene_seen = false, scripted = false, world = false;
+    bool scene_seen = false, scripted = false, world = false, swimming = false, swim_aligned = false;
     bool first_person = true;
     bool latched = false;
     uint64_t latched_frame = 0, reference_epoch = 0;
@@ -174,7 +176,15 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         float point[3];
         if (!guest::read(pos, point, sizeof point)) return 0;
         for (float value : point) if (!std::isfinite(value)) return 0;
-        g.anchor = first ? V3{point[0], point[1] + xr::head_height(), point[2]} : V3{g.game[0], g.game[1], g.game[2]};
+        V3 first_eye{point[0],point[1]+xr::head_height(),point[2]};
+        float body_heading=0;
+        if(first&&vr_avatar::swimming(&body_heading)) {
+            const float forward=static_cast<float>(settings::get_double(settings::Key::VrSwimForward))*100.f;
+            first_eye={point[0]+std::sin(body_heading)*forward,
+                       point[1]+static_cast<float>(settings::get_double(settings::Key::VrSwimHeight))*100.f,
+                       point[2]+std::cos(body_heading)*forward};
+        }
+        g.anchor = first ? first_eye : V3{g.game[0], g.game[1], g.game[2]};
         g.latched_frame = e.frame;
         g.game_eye[0] = g.game[0], g.game_eye[1] = g.game[1], g.game_eye[2] = g.game[2];
         g.latched = true;
@@ -320,11 +330,27 @@ void game_frame(::Ctx* c) {
     const bool locked = (input_flags & layout::kInputLockBit) != 0;
     // The reading-panel preference applies to selectable screens and tutorial popups too. Opening the bag must not force
     // a mode change when the player chose to stay in the world.
-    if (world && settings::get_bool(settings::Key::VrAutoReading) &&
+    if (world && !vr_inventory::panel().active && settings::get_bool(settings::Key::VrAutoReading) &&
         ((follow && (input_flags & 0x08)) || g.selection_menu.load(std::memory_order_relaxed) ||
          !g.playing.load(std::memory_order_relaxed) || !play_camera_free() || locked)) world = false;
+    if (vr_inventory::photo_panel()) world = false;
+    const bool swimming=vr_avatar::swimming();
+    if(swimming!=g.swimming) {g.swimming=swimming;NXLOG_I(kTag,"Surf form: %s; native body %s",swimming?"on":"off",swimming?"visible":"first-person fade");}
+    const bool first_person=settings::get_bool(settings::Key::VrFirstPerson);
+    if(!swimming||!first_person)g.swim_aligned=false;
+    if(swimming&&first_person&&!g.swim_aligned&&world&&follow&&g.valid&&g.latched) {
+        const auto head=xr::head_view();
+        if(head.valid) {
+            const V3 direction=yaw(rotate(head.quat,{0,0,-1}),g.yaw_s,g.yaw_c);
+            if(direction.x*direction.x+direction.z*direction.z>.01f) {
+                // Enter the native form facing the current view once. Head look and stick turn remain independent afterwards.
+                player_pose::face(g.base,player,std::atan2(direction.x,direction.z));
+                g.swim_aligned=true;
+            }
+        }
+    }
     g.scripted = scene && !follow;
-    vr_avatar::update(c, world && follow && xr::running() && settings::get_bool(settings::Key::VrFirstPerson));
+    vr_avatar::update(c, world && follow && xr::running() && settings::get_bool(settings::Key::VrFirstPerson) && !vr_avatar::swimming());
     const bool restore = g.world && !world && g.valid;
     g.world = world;
     xr::set_world_active(world);
@@ -355,7 +381,7 @@ void install(const FeatureInstall& in) {
 void remove() {
     xr::set_world_active(false);
     ui_layer::set_scale(1.f);
-    g.scene_seen = g.scripted = g.world = false;
+    g.scene_seen = g.scripted = g.world = g.swimming = g.swim_aligned = false;
     view_offset::set(0, 0, 0, 0);
     g.valid = false;
     g.playing.store(false, std::memory_order_relaxed);
@@ -381,6 +407,14 @@ bool vr_camera::reference_point(const float point[3], uint64_t epoch, float worl
     if (!g.valid || !g.world || !g.first_person || !g.latched || epoch != g.reference_epoch) return false;
     const V3 p = add(g.anchor, yaw(scale(V3{point[0]-g.origin[0], point[1]-g.origin[1], point[2]-g.origin[2]}, xr::world_scale()), g.yaw_s, g.yaw_c));
     world[0]=p.x; world[1]=p.y; world[2]=p.z; return true;
+}
+
+bool vr_camera::world_point(const float world[3], uint64_t epoch, float reference[3]) {
+    if (!g.valid || !g.world || !g.first_person || !g.latched || epoch != g.reference_epoch) return false;
+    const V3 delta{world[0] - g.anchor.x, world[1] - g.anchor.y, world[2] - g.anchor.z};
+    const V3 local = scale(yaw(delta, -g.yaw_s, g.yaw_c), 1.f / xr::world_scale());
+    reference[0] = local.x + g.origin[0]; reference[1] = local.y + g.origin[1]; reference[2] = local.z + g.origin[2];
+    return true;
 }
 
 bool vr_camera::aim_ray(float eye[3], float direction[3]) {

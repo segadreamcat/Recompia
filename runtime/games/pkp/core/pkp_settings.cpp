@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <string_view>
@@ -19,12 +20,13 @@ namespace {
 
 constexpr const char* kTag = "pkp";
 
-std::atomic<uint64_t> g_misread{0};   // one bit per key used through the wrong getter or setter, logged once
+std::array<std::atomic<uint64_t>, (static_cast<size_t>(Key::Count)+63)/64> g_misread{};   // one bit per key used through the wrong getter or setter, logged once
 
 bool typed(const Spec& sp, Type t) {
     if (sp.type == t) return true;
-    const uint64_t bit = uint64_t{1} << static_cast<unsigned>(sp.key);
-    if (!(g_misread.fetch_or(bit, std::memory_order_relaxed) & bit)) NXLOG_W(kTag, "settings: [pkp] %s used as the wrong type", sp.name);
+    const unsigned index=static_cast<unsigned>(sp.key);
+    const uint64_t bit = uint64_t{1} << (index%64);
+    if (!(g_misread[index/64].fetch_or(bit, std::memory_order_relaxed) & bit)) NXLOG_W(kTag, "settings: [pkp] %s used as the wrong type", sp.name);
     return false;
 }
 
@@ -54,7 +56,6 @@ bool store(const Spec& sp, const std::string& text) {
 
 }  // namespace
 
-static_assert(static_cast<size_t>(Key::Count) <= 64, "g_misread holds one bit per key");
 
 bool get_bool(Key k) {
     const Spec& sp = spec(k);

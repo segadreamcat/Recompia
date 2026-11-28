@@ -174,8 +174,8 @@ void read_actions() {
     const uint64_t now = qpc::now_ns();
     if (lc && !st.left_click_was) { st.left_click_ns = now; st.left_click_used = false; }
     if (rc && !st.right_click_was) { st.right_click_ns = now; st.right_click_used = false; }
-    if (lc && (rc || std::fabs(l.x) > .75f || std::fabs(l.y) > .75f)) st.left_click_used = true;
-    if (lc && rc) st.right_click_used = true;
+    if (lc && (rc || std::fabs(l.x) > .5f || std::fabs(l.y) > .5f)) st.left_click_used = true;
+    if (rc && (lc || std::fabs(r.x) > .5f || std::fabs(r.y) > .5f)) st.right_click_used = true;
     if (st.shortcuts_enabled.load(std::memory_order_relaxed)) {
         // Screenshot: the left stick pressed in, tapped or held (a hold takes it after a third of a second; once per press).
         if (lc && !st.left_click_used && now-st.left_click_ns >= 330000000ull) {

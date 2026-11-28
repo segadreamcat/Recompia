@@ -414,9 +414,20 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `camera_shoulder_side` | `0` | `-2` to `2` (clamped into it) | `NXRT_PKP_CAMERA_SHOULDER_SIDE` | Over-the-shoulder camera: how far the view is moved to the side of the character, in blocks (positive: to the right, 0: the game's own camera). |
 | `pkp` | `camera_shoulder_height` | `0` | `-1` to `2` (clamped into it) | `NXRT_PKP_CAMERA_SHOULDER_HEIGHT` | Over-the-shoulder camera: how far the view is moved up, in blocks (positive: up, 0: the game's own camera). |
 | `pkp` | `vr_first_person` | `1` | `1` `0` | `NXRT_PKP_VR_FIRST_PERSON` | In VR, use first person; right-stick click or F11 switches to the follow-camera position. |
-| `pkp` | `vr_auto_reading` | `1` | `1` `0` | `NXRT_PKP_VR_AUTO_READING` | In VR, show conversations and menus on a raised reading panel when camera controls are locked. |
+| `pkp` | `vr_auto_reading` | `0` | `1` `0` | `NXRT_PKP_VR_AUTO_READING` | In VR, show conversations and menus on a raised reading panel when camera controls are locked. |
+| `pkp` | `vr_swim_height` | `1.45` | `0.5` to `3` (clamped into it) | `NXRT_PKP_VR_SWIM_HEIGHT` | First-person Surf eye height above the Lapras body origin, in blocks; the native body stays visible. |
+| `pkp` | `vr_swim_forward` | `0.8` | `0` to `2` (clamped into it) | `NXRT_PKP_VR_SWIM_FORWARD` | First-person Surf eye distance toward the Lapras head, in blocks. |
+| `pkp` | `vr_head_steering` | `1` | `1` `0` | `NXRT_PKP_VR_HEAD_STEERING` | In VR, forward movement follows physical headset facing; turn your body to change walking direction. |
 | `pkp` | `vr_shortcuts` | `1` | `1` `0` | `NXRT_PKP_VR_SHORTCUTS` | VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot. |
 | `pkp` | `vr_sharpness` | `0` | `0` to `1` (clamped into it) | `NXRT_PKP_VR_SHARPNESS` | Contrast-adaptive sharpening of the headset world image, 0 off to 1 strongest; independent of desktop upscaling. |
+| `pkp` | `vr_petting` | `1` | `1` `0` | `NXRT_PKP_VR_PETTING` | Gentle controller rumble when stroking a nearby creature with a tracked hand. |
+| `pkp` | `vr_hands` | `1` | `1` `0` | `NXRT_PKP_VR_HANDS` | Tracked purple cartoon gloves in first-person VR. |
+| `pkp` | `vr_breath_inhale` | `1` | `1` `0` | `NXRT_PKP_VR_BREATH_INHALE` | Experimental local headset-microphone breath noise holds Y to inhale; the ordinary button remains available. |
+| `pkp` | `vr_breath_sensitivity` | `1` | `0.5` to `3` (clamped into it) | `NXRT_PKP_VR_BREATH_SENSITIVITY` | Breath activation sensitivity; higher needs less microphone noise. |
+| `pkp` | `vr_backpack` | `1` | `1` `0` | `NXRT_PKP_VR_BACKPACK` | Reach behind your back, grip and bring the bag forward. Its item slots include a camera shortcut. Back reaches suppress ability morphs until release. |
+| `pkp` | `vr_wrist` | `1` | `1` `0` | `NXRT_PKP_VR_WRIST` | A wristwatch on the left hand shows the selected move; slide the right index finger across its face to change moves. |
+| `pkp` | `vr_floating_hud` | `1` | `1` `0` | `NXRT_PKP_VR_FLOATING_HUD` | In VR, conversations, menus, prompts and talk bubbles float in the world on a sheet in front of you that stays put while you look around, instead of being painted on your eyes. |
+| `pkp` | `vr_whip_cast` | `1` | `1` `0` | `NXRT_PKP_VR_WHIP_CAST` | Hold the right grip, pull the hand back and flick it forward to cast the selected move. The trigger still works. |
 | `pkp` | `vr_hud_scale` | `1` | `0.35` to `1` (clamped into it) | `NXRT_PKP_VR_HUD_SCALE` | HUD size inside VR eye images; 0.55 keeps edge widgets in the binocular visible area, 1 keeps the native layout. |
 | `pkp` | `menu_mouse` | `1` | `1` `0` | `NXRT_PKP_MENU_MOUSE` | The mouse pointer in the game's menus. Next start. |
 | `pkp` | `menu_log` | `1` | a whole number | `NXRT_PKP_MENU_LOG` | Menu logging: 0 off, 1 what the pointer does (and the sort's and search's lists), 2 more detail, 3 the layout chain once a second. Next start. |

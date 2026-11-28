@@ -71,6 +71,7 @@
 #include "render/pkp_vr_camera.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
+#include "core/pkp_player_pose.h"
 #include "core/pkp_view_offset.h"
 
 #include <algorithm>
@@ -82,6 +83,7 @@
 #include "nxrt/hooks.h"
 #include "nxrt/log.h"
 #include "nxrt/memory.h"
+#include "nxrt/qpc.h"
 
 namespace nxrt::games::pkp {
 namespace {
@@ -99,14 +101,6 @@ using layout::kAction;
 using layout::kActionId;
 constexpr uint32_t kFirstAbility = 878, kLastAbility = 885;  // the abilities' actions (Leafage, Rototiller, Water Gun, swing tools)
 // character heading (layout::kHeading), save heading: both kPlayerMode and kPlayerModeByte 0 = the heading lives in the save data
-using layout::kHeading;
-using layout::kSaveRoot;
-using layout::kSaveHeading;
-using layout::kPlayerMode;
-using layout::kPlayerModeByte;
-constexpr uint64_t kMoveTable = 0x356a778;       // qword: + 0x58 + slot * 8 = the movement component of a local slot
-using layout::kController;                       // movement component: the controller; + kControllerYaw its heading (what the model and attacks use)
-constexpr uint64_t kControllerYaw = 0x64;
 using layout::kPosition;
 using layout::kPlayerManager;
 using layout::kCameraManager;
@@ -149,6 +143,8 @@ struct Held {
 struct State {
     uint64_t base = 0;
     Held held;
+    View gesture;
+    uint64_t gesture_until = 0;
     uint64_t logged = 0;
     uint64_t logged_pitch = 0;
     uint64_t logged_reach = 0;
@@ -172,6 +168,7 @@ uint64_t follow_camera(uint64_t ch) {
 // The follow camera cam's view now. The crosshair is the view's centre: with the over-the-shoulder camera (pkp_view_offset.h) the view is
 // moved off the follow camera's eye and look-at by an offset, so the ray starts there and runs parallel (zero offset: the camera's own eye).
 View live_view(uint64_t cam) {
+    if (qpc::now_ns() < g.gesture_until) return g.gesture;
     View tracked;
     if (vr_camera::aim_ray(tracked.eye, tracked.dir)) return tracked;
     const view_offset::Offset vo = view_offset::get(0);   // the follow camera is the first player's
@@ -246,7 +243,7 @@ bool camera_ray(const View& v, uint64_t ch, RayHit& r, int reach, bool record = 
         aim_debug::ray_begin(o, d, p, feet_row(ch), reach);
     }
     using aim_debug::Step;
-    bool near = false;
+    bool entered_reach = false;
     int lx = 0, lz = 0, lh = -1;   // the last cell tested empty (lh -1: the cell before was not tested)
     for (int n = 0; n < 128; n++) {
         if (tx <= ty && tx <= tz) { x += sx; tx += tdx; }
@@ -254,12 +251,12 @@ bool camera_ray(const View& v, uint64_t ch, RayHit& r, int reach, bool record = 
         else { z += sz; tz += tdz; }
         const int h = std::max(std::abs(x - cx), std::abs(z - cz));
         if (h > reach) {
-            if (near) break;
+            if (entered_reach) break;
             if (dbg) aim_debug::ray_step(x, y, z, Step::Far);
             lh = -1;
             continue;
         }
-        near = true;
+        entered_reach = true;
         if (h > kReach && (static_cast<float>(x) * 100.f - 102350.f - px) * dx + (static_cast<float>(z) * 100.f - 102350.f - pz) * dz <= 0.f) {
             if (dbg) aim_debug::ray_step(x, y, z, Step::Behind);
             lh = -1;
@@ -512,13 +509,7 @@ int hook_action_start(::Ctx* c, uint64_t, void*) {
     g.held = {ch, static_cast<uint16_t>(id), live_view(cam)};
     float yaw;
     if (!view_yaw(g.held.view, ch, yaw, g.reach, true)) return 0;
-    std::memcpy(reinterpret_cast<void*>(ch + kHeading), &yaw, sizeof yaw);
-    const uint64_t moves = rd<uint64_t>(g.base + kMoveTable);
-    const uint64_t move = moves ? rd<uint64_t>(moves + 0x58) : 0;  // ponytail: slot 0, the only player with a follow camera here
-    if (move) std::memcpy(reinterpret_cast<void*>(move + kController + kControllerYaw), &yaw, sizeof yaw);
-    const uint64_t save = rd<uint64_t>(g.base + kSaveRoot);
-    const bool alt = rd<uint32_t>(ch + kPlayerMode) == 0 && rd<uint8_t>(ch + kPlayerModeByte) == 0;
-    if (alt && save) std::memcpy(reinterpret_cast<void*>(save + kSaveHeading), &yaw, sizeof yaw);
+    player_pose::face(g.base,ch,yaw);
     return 0;
 }
 
@@ -547,6 +538,27 @@ void install(const FeatureInstall& in) {
 }
 
 }  // namespace
+
+bool aim::vr_target(float target[3], const float *eye, const float *direction) { return begin_vr_strike(0,target,eye,direction); }
+
+bool aim::begin_vr_strike(uint64_t now_ns, float target[3], const float *eye, const float *direction) {
+    if (!g.base || !settings::get_bool(settings::Key::CameraAim)) return false;
+    const uint64_t manager = rd<uint64_t>(g.base + kPlayerManager);
+    const uint64_t player = manager ? rd<uint64_t>(manager + kManagerPlayer) : 0;
+    if (!player || !follow_camera(player)) return false;
+    View view;
+    if(eye&&direction) {
+        for(int i=0;i<3;++i) {if(!std::isfinite(eye[i])||!std::isfinite(direction[i]))return false;view.eye[i]=eye[i];view.dir[i]=direction[i];}
+    } else if (!vr_camera::aim_ray(view.eye, view.dir)) return false;
+    RayHit hit;
+    if (!camera_ray(view, player, hit, g.reach, false)) return false;
+    target[0] = hit.x * 100.f - 102350.f;
+    target[1] = hit.y * 100.f + 50.f;
+    target[2] = hit.z * 100.f - 102350.f;
+    // Preserve the ray through the selected cell; the native row/shape hooks use this exact snapshot.
+    if(now_ns) { g.gesture = view; g.gesture_until = now_ns + 200000000ull; }
+    return true;
+}
 
 const Feature kAimFeature = {.name = "aim", .install = &install};
 

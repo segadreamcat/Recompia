@@ -106,16 +106,19 @@ void locate_tracking(XrTime time) {
 void submit_layers(const XrFrameState& fs, bool& panel_mode, XrPosef& panel_pose) {
     State& st = s();
     // Get tracking before fm: the game and image transport never need both locks at once.
-    EyeView head;
-    { std::lock_guard<std::mutex> lk(st.gm); head = st.tracking[0]; }
+    EyeView head, grip;
+    int hand; float held_width; uint64_t attached_ns;
+    { std::lock_guard<std::mutex> lk(st.gm); head = st.tracking[0]; hand=st.panel_hand;
+      held_width=st.held_panel_width; attached_ns=st.panel_attach_ns; if(hand>=0) grip=st.grips[hand]; }
     XrFrameEndInfo ei{XR_TYPE_FRAME_END_INFO};
     ei.displayTime = fs.predictedDisplayTime;
     ei.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
     XrCompositionLayerProjectionView views[2] = {{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}, {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
     XrCompositionLayerProjection projection{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
     XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
-    const XrCompositionLayerBaseHeader* layers[1] = {};
-    const bool menu = st.panel_ns && (!st.world_mode.load() || st.published_pair < 0);
+    const XrCompositionLayerBaseHeader* layers[2] = {};
+    const bool attached = hand >= 0;
+    const bool menu = st.panel_ns && (!attached || st.panel_ns>=attached_ns) && (attached || !st.world_mode.load() || st.published_pair < 0);
     if (fs.shouldRender && menu && st.panel.sc) {
         if ((!panel_mode || st.panel_epoch != head.reference_epoch) && head.valid) {
             st.panel_epoch = head.reference_epoch;
@@ -130,12 +133,21 @@ void submit_layers(const XrFrameState& fs, bool& panel_mode, XrPosef& panel_pose
         quad.space = st.local;
         quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
         quad.pose = panel_pose;
-        quad.size = {panel_width(), panel_width() * static_cast<float>(st.panel.h) / static_cast<float>(st.panel.w)};
+        if (attached && grip.valid && head.valid) {
+            quad.pose.position={grip.pos[0],grip.pos[1]+.12f,grip.pos[2]};
+            const float dx=head.center[0]-quad.pose.position.x, dy=head.center[1]-quad.pose.position.y, dz=head.center[2]-quad.pose.position.z;
+            const float yaw=std::atan2(dx,dz), pitch=-std::atan2(dy,std::sqrt(dx*dx+dz*dz));
+            const float cy=std::cos(yaw*.5f),sy=std::sin(yaw*.5f),cp=std::cos(pitch*.5f),sp=std::sin(pitch*.5f);
+            quad.pose.orientation={cy*sp,sy*cp,-sy*sp,cy*cp};
+        }
+        const float width = attached ? held_width : panel_width();
+        quad.size = {width, width * static_cast<float>(st.panel.h) / static_cast<float>(st.panel.w)};
         quad.subImage.swapchain = st.panel.sc;
         quad.subImage.imageRect = {{0, 0}, {static_cast<int32_t>(st.panel.w), static_cast<int32_t>(st.panel.h)}};
         layers[0] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad);
         ei.layerCount = 1;
-    } else if (fs.shouldRender && st.published_pair >= 0) {
+    }
+    if (fs.shouldRender && st.published_pair >= 0 && (!menu || attached)) {
         panel_mode = false;
         for (int e = 0; e < 2; ++e) {
             const Tag& t = st.published_tags[e];
@@ -150,8 +162,10 @@ void submit_layers(const XrFrameState& fs, bool& panel_mode, XrPosef& panel_pose
         projection.space = st.local;
         projection.viewCount = 2;
         projection.views = views;
+        const bool overlay=ei.layerCount>0;
+        if(overlay) layers[1]=layers[0];
         layers[0] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&projection);
-        ei.layerCount = 1;
+        ei.layerCount = overlay ? 2 : 1;
     }
     ei.layers = ei.layerCount ? layers : nullptr;
     std::lock_guard<std::mutex> queue_lock(*st.vk_queue_mutex);

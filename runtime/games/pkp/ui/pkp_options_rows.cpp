@@ -342,10 +342,15 @@ const Row kVr[] = {
     key_row("VR Sharpness", "Sharpens the actual headset eye images. Start at 65%; lower it if edges shimmer. Does not change render resolution.", settings::Key::VrSharpness, .05, "%.0f%%", 100, "Off"),
     key_row("VR First Person", "Right-stick click or F11 switches between first person and the normal follow-camera position.", settings::Key::VrFirstPerson),
     key_row("VR Reading Panel", "On: show menus, tutorials and locked dialogue on a raised flat panel. Off: keep the world in stereo when opening the bag or talking.", settings::Key::VrAutoReading),
+    key_row("VR Breath Inhale", "Experimental: sustained breath noise on the Quest/Virtual Desktop mic holds Y. Calibrates for two seconds; audio stays local. The button also works.", settings::Key::VrBreathInhale),
+    key_row("VR Breath Sensitivity", "Higher triggers more easily. Lower this if speech or room noise activates inhale.", settings::Key::VrBreathSensitivity, .1, "%.1fx"),
+    key_row("VR Swim Eye Height", "Eye height for the native Lapras form; look down to see your body and fins. Purple hands are hidden.", settings::Key::VrSwimHeight, .05, "%.2f blocks"),
+    key_row("VR Swim Eye Forward", "Move the Surf view toward the Lapras head. Increase this if its face blocks your view.", settings::Key::VrSwimForward, .05, "%.2f blocks"),
     key_row("VR Shortcuts", "Short left-stick click or F12 saves a screenshot. Right-stick click or F11 changes perspective. Hold left stick and tilt for the D-pad; both sticks open Minus.", settings::Key::VrShortcuts),
 };
 
 const Row kController[] = {
+    key_row("VR Head Steering", "Forward movement follows the direction you physically face. Stick turning remains available.", settings::Key::VrHeadSteering),
     dynamic("Controller", "The controller that plays. All lets every connected controller play; pick one when other controllers on this PC belong to someone else.",
             controller_text, controller_max, ROW_INT(pad.controller)),
     choice("Face Buttons", "Switch keeps the buttons by position, Xbox by their letters.", {"Switch", "Xbox"}, 2, ROW_BOOL(pad.label_abxy)),
@@ -383,6 +388,7 @@ constexpr Row kGameplay[] = {
 // The inventory mods (bag, storage boxes), gameplay() rows like kGameplay's and labelled as in the launcher, in a tab of their own so the
 // Gameplay tab keeps room within its kDirtySlot (13) rows.
 constexpr Row kInventory[] = {
+    key_row("VR Back-Reach Bag", "Grip behind your back and bring the bag forward. Use its item slots or the camera beside it; reach back again to stow it.", settings::Key::VrBackpack),
     key_row("Sort button in the bag and containers", "Click Hold to Sort in the bag and storage boxes to sort at once.", Key::InventorySort),
     key_row("Sort each time the bag opens", "Sorts the bag each time the bag or a container screen opens.", Key::InventoryAutosort),
     key_row("Storage box tabs", "Extra pages in storage boxes; L or R switches them. About the first 22 boxes (big boxes: 42) get every page. Off in Link Play.", Key::BoxTabs),

@@ -493,7 +493,16 @@ void error_3103(::Ctx* c) {
 }
 
 void past_title(::Ctx* c) {
+    static Dedupe d;
+    const uint64_t state=gm();
+    const uint64_t key=state?(static_cast<uint64_t>(guest::rd<uint32_t>(state+kFrameState))<<16)|
+                               (static_cast<uint64_t>(guest::rd<uint8_t>(state+layout::kStateStage))<<8)|
+                               guest::rd<uint8_t>(state+layout::kStateSession):0;
+    const double t=now();
+    if(d.have&&d.key==key&&t-d.last<kRepeatEvery) {++d.n;return;}
     Rec rec(kArea, "past the title 0xa88214");
+    if(d.have&&d.n)rec.note("%u calls since the last line",d.n);
+    d.key=key;d.have=true;d.n=0;d.last=t;
     rec.in("x0=0x%llx x1=0x%llx; %s; from=0x%llx", static_cast<unsigned long long>(c->x[0]), static_cast<unsigned long long>(c->x[1]), env_text().c_str(),
            static_cast<unsigned long long>(lr(c)));
     rec.note("args not mapped");

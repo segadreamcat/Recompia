@@ -159,7 +159,10 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
         return;
     if (eye == 0) {
         std::lock_guard<std::mutex> lock(g.mutex);
-        g.pairs[slot] = g.pending;
+        auto &pair=g.pairs[slot];
+        pair.count=g.pending.count;
+        std::copy_n(g.pending.vertices,pair.count,pair.vertices);
+        std::copy_n(g.pending.picture_rect,8,pair.picture_rect);
     }
     const SpatialScene &scene = g.pairs[slot];
     if (!scene.count || !init(device, target.format))
@@ -261,17 +264,14 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
         vkCmdBlitImage(cb,background[r],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&bl,VK_FILTER_NEAREST);
         barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
     }
-    struct Tri {
-        Vertex v[3];
-        float distance;
-    };
-    std::vector<Tri> triangles;
-    triangles.reserve(scene.count / 3);
+    // Opaque triangles use the pass's depth buffer. Stream directly into the persistent upload buffer.
+    auto *vertices = static_cast<Vertex *>(out.vertices.mapped);
+    uint32_t count = 0;
     const float *f = tag.fov_ok ? tag.fov : nullptr;
     const float left = f ? f[0] : tag.view.tan_left, right = f ? f[1] : tag.view.tan_right, up = f ? f[2] : tag.view.tan_up,
                 down = f ? f[3] : tag.view.tan_down;
     for (uint32_t i = 0; i + 2 < scene.count; i += 3) {
-        Tri tri{};
+        Vertex tri[3]{};
         bool valid = true;
         for (int k = 0; k < 3; ++k) {
             const auto &v = scene.vertices[i + k];
@@ -282,7 +282,7 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
                 valid = false;
                 break;
             }
-            auto &t = tri.v[k];
+            auto &t = tri[k];
             t.clip[0] = (2 * a[0] - (right + left) * z) / (right - left);
             t.clip[1] = (-2 * a[1] + (up + down) * z) / (up - down);
             t.clip[2] = z - .02f;
@@ -291,17 +291,9 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
             t.uv[0] = v.uv[0];
             t.uv[1] = v.picture > 1.5f ? (1 + v.uv[1]) / 3 : v.picture > .5f ? v.uv[1] / 3 : v.uv[1];   // the picture's band
             t.uv[2] = v.picture;
-            tri.distance += z;
         }
-        if (valid)
-            triangles.push_back(tri);
+        if (valid) {std::copy_n(tri,3,vertices+count);count+=3;}
     }
-    std::stable_sort(triangles.begin(), triangles.end(), [](const Tri &a, const Tri &b) { return a.distance > b.distance; });
-    auto *vertices = static_cast<Vertex *>(out.vertices.mapped);
-    uint32_t count = 0;
-    for (const auto &tri : triangles)
-        for (const auto &v : tri.v)
-            vertices[count++] = v;
     if (!count)
         return;
     VkDescriptorImageInfo image{g.sampler, out.picture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};

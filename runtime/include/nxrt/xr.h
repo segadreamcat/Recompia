@@ -90,6 +90,10 @@ Pad pad();
 // Optional application commands from controller shortcuts, consumed by the game on its own frame thread.
 enum Command : uint32_t { kTogglePerspective = 1, kScreenshot = 2 };
 void set_shortcuts_enabled(bool enabled);
+// Rotate movement sticks by the physical head facing while the world camera is active.
+void set_head_steering(bool enabled);
+// Show native panel images on a held screen over the last world pair. -1 restores ordinary presentation.
+void attach_panel(int hand, float width);
 // Contrast-adaptive sharpening of world eye images before headset handoff; 0 disables it.
 void set_sharpness(float amount);
 uint32_t take_commands();

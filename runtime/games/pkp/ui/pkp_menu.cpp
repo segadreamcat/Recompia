@@ -197,7 +197,11 @@ play::Act menu_frame(bool menu_up, const play::mm::Geometry& g) {
 
 bool menu_over_value() { return st().active && st().slider >= 0; }
 
-bool menu_has_selection() { return st().active && st().cursor >= 0 && st().focused >= 0; }
+bool menu_has_selection() {
+    const State& s = st();
+    // In-game visibility is debounced independently of the mouse pointer. Controller-only play leaves s.active false.
+    return s.ig_up || (s.active && s.cursor >= 0 && s.focused >= 0);
+}
 
 bool menu_active() { return st().active; }
 

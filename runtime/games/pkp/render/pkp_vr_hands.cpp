@@ -2,11 +2,17 @@
 // First-person view models and wrist interaction. Native character animation
 // and gameplay remain authoritative.
 #include "render/pkp_vr_hands.h"
+#include "render/pkp_vr_tool_mesh.h"
 #include "render/pkp_vr_glove_mesh.inc"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_play.h"
+#include "input/pkp_aim.h"
+#include "input/pkp_vr_inventory.h"
+#include "input/pkp_vr_breath.h"
+#include "render/pkp_vr_camera.h"
+#include "render/pkp_vr_avatar.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
@@ -45,12 +51,12 @@ V rotate(const float *q, V v) {
 struct Color {
     float r, g, b;
 };
-constexpr Color green{.14f, .65f, .19f}, black{.035f, .04f, .06f};
+constexpr Color green{.14f, .65f, .19f};
 // The character's selected move: a skill id (the move wheel's ids) at +0x1a of its move state at character + 0x3950 (0x2fa9a4 reads it,
 // the wheel's next / previous at 0x2f9030 change it). Cut is skill 5 (its action is 883).
 constexpr uint64_t kSelectedSkill = 0x3950 + 0x1a;
-constexpr uint8_t kCutSkill = 5, kLeafageSkill = 1;   // Leafage is skill 1 (its action is 878)
-constexpr int kVineN = 16;   // points along a Leafage vine
+constexpr uint8_t kCutSkill = 5, kLeafageSkill = 1, kSmashSkill = 4;   // Leafage is skill 1 (its action is 878)
+constexpr int kVineN = 33;   // shared rings along a smooth Leafage curve
 struct State {
     uint64_t base = 0, time = 0, epoch = 0, pulse_until = 0, pulse = 0, cooldown = 0, cast_start = 0, vine_start = 0;
     std::atomic<bool> playing{false};
@@ -59,6 +65,7 @@ struct State {
     bool grip_was = false, grip_cast = false;
     float swipe_x = 0, pull = 0;
     V previous, vine_origin, vine_direction;
+    int pulse_hand = -1;
     uint16_t action = 0;
     uint8_t skill = 0;
     // The floating HUD: where it stands (local space) and which way it faces; it follows the head lazily
@@ -69,11 +76,13 @@ struct State {
     uint64_t raised_until[2] = {};   // a blade stays a moment after its grip opens, so a swing keeps it
     uint64_t grip_tap_start[2] = {};   // with Cut or Leafage selected a grip grows the claw or vine; a quick tap still sends L or R
     bool grip_tap_was[2] = {};
-    // the Leafage vines: a loose chain from each hand, swung around by the hand and wiggling on its own (Verlet)
-    V vine[2][kVineN], vine_prev[2][kVineN];
+    // Filter only the free end; all rings come from one smooth curve, never independent rigid links.
+    V vine_tip[2];
     bool vine_live[2] = {};
     uint64_t lash_ns[2] = {};   // a whip just used Leafage: the vine lashes out along the swing
     V lash_dir[2];
+    float lash_target[2][3] = {};
+    bool lash_target_valid[2] = {};
     V swing_prev[2];
     uint64_t swing_time[2] = {}, cut_cooldown = 0;
     xr::SpatialScene scene;
@@ -276,6 +285,18 @@ void watch(const HandFrame &f, const Watch &w, bool touched) {
 // Cut: each glove becomes a pale, curved scythe blade (the move borrows Scyther's), from the back of the wrist past the fingertips.
 // grow 0..1 draws it part way out of the hand, still Ditto purple at the start (the end of a Ditto morph).
 Color mix(Color a, Color b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
+void boxing_glove(const HandFrame &f, int hand, float grow) {
+    const auto mesh=vr_tool_mesh::boxing();
+    for(size_t i=0;i+2<mesh.size();i+=3) {
+        V p[3];
+        for(int j=0;j<3;++j) {
+            V v=vec(mesh[i+j].point);if(hand) v.x=-v.x;
+            p[j]=hand_point(f,v*grow);
+        }
+        const auto &c=mesh[i].color;
+        triangle(p[0],p[1],p[2],{c[0],c[1],c[2]});
+    }
+}
 void blade(const HandFrame &f, float grow = 1) {
     // Scyther's scythe: a broad, flat sickle rising from the back of the wrist over the fingers and hooking down toward the palm side;
     // a pale silver face, a green ridge along its outer edge and a green cuff where it leaves the arm.
@@ -312,7 +333,27 @@ void blade(const HandFrame &f, float grow = 1) {
 // of being painted on the eyes: only the pixels the 2D layer drew are shown (picture 2), the sheet stays where it is while the head looks
 // around and glides back in front once the head has turned well away. The move wheel, already on the watch, is left out of it.
 // [vr] ui_distance and ui_width in metres, ui_follow the head turn (degrees) that brings it back in front.
+void bag_sheet(const vr_inventory::Panel &panel) {
+    const V center=vec(panel.center),right=vec(panel.right),up=vec(panel.up);
+    const float half=panel.width*.5f;
+    const V a=center-right*half+up*half,b=center-right*half-up*half,c=center+right*half-up*half,d=center+right*half+up*half;
+    const Color white{1,1,1};
+    triangle(a,b,c,white,2,{0,0,0},{0,1,0},{1,1,0});
+    triangle(a,c,d,white,2,{0,0,0},{1,1,0},{1,0,0});
+    // A rounded bag frame; the camera icon sits beside the game's actual item slots.
+    const Color trim{.12f,.08f,.19f};
+    tube(a,b,.018f,.018f,trim);tube(b,c,.018f,.018f,trim);tube(c,d,.018f,.018f,trim);tube(d,a,.018f,.018f,trim);
+    const V camera=center+right*.57f;
+    const V normal=norm(cross(right,up));
+    const V ca=camera-right*.10f+up*.07f,cb=camera-right*.10f-up*.07f,cc=camera+right*.10f-up*.07f,cd=camera+right*.10f+up*.07f;
+    const Color camera_color=panel.camera_hover?Color{.15f,.45f,.28f}:trim;
+    triangle(ca,cb,cc,camera_color);triangle(ca,cc,cd,camera_color);
+    tube(camera+normal*.004f,camera+normal*.018f,.047f,.047f,{.12f,.55f,.7f});
+}
 void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const float *hole) {
+    const auto panel=vr_inventory::panel();
+    if(panel.active) { bag_sheet(panel); return; }
+    if(vr_inventory::hide_models()) return;
     static uint64_t last = now;
     const float dt = std::min(static_cast<float>(now - last) * 1e-9f, .1f);
     last = now;
@@ -369,59 +410,76 @@ void hud_band(float out[4]) {
     const float scale = static_cast<float>(settings::get_double(settings::Key::VrHudScale));
     out[0] = out[1] = .5f - .5f * scale, out[2] = out[3] = scale;
 }
-// Leafage: a long vine grows from the hand, Ditto purple where it leaves the hand and leaf green toward the tip. It is a loose chain:
-// the hand drags its root around, the rest follows with a little lag and a wiggle of its own, so a fast whip of the hand cracks it.
-// [vr] vine_length in metres.
+// Leafage uses a continuous cubic curve with shared mesh rings. The tip follows with a short,
+// time-based lag, while the root stays attached to the hand. No independently swinging links.
 void vine(const HandFrame &f, int h, float grow, uint64_t now) {
-    static const float length = vr_value("vine_length", 1.3, 0.3, 3.0);
+    static const float reach = vr_value("vine_length", 1.3, 0.3, 3.0);
     static uint64_t last[2] = {};
-    const float dt = last[h] ? std::clamp(static_cast<float>(now - last[h]) * 1e-9f, .001f, .05f) : .011f;
+    const float dt = last[h] ? std::clamp(static_cast<float>(now - last[h]) * 1e-9f, 0.f, .05f) : .011f;
     last[h] = now;
-    V *p = g.vine[h], *q = g.vine_prev[h];
     const V root = hand_point(f, {0, .55f, 0}), out = norm(hand_dir(f, {0, 1, 0}));
-    // a lash: for about half a second after a whip the vine stretches out and its tip is flung along the swing
-    const float lt = g.lash_ns[h] ? static_cast<float>(now - g.lash_ns[h]) * 1e-9f / .5f : 1.f;
-    const float lash = lt < 1 ? std::sin(kPi * lt) : 0.f;
-    const float seg = length * std::max(grow, .05f) * (1 + .7f * lash) / (kVineN - 1);
-    if (!g.vine_live[h]) {
-        for (int i = 0; i < kVineN; ++i) p[i] = q[i] = root + out * (seg * i);
-        g.vine_live[h] = true;
-    }
-    const float t = static_cast<float>(now % 100000000000ull) * 1e-9f;
-    const V side = norm(cross(out, std::fabs(out.y) < .9f ? V{0, 1, 0} : V{1, 0, 0})), lift = cross(out, side);
-    for (int i = 1; i < kVineN; ++i) {   // move: keep momentum (damped), sag a little, wiggle like it is alive
-        const float u = static_cast<float>(i) / (kVineN - 1);
-        const V wiggle = side * (std::sin(t * 7 + u * 9 + h * 2) * 2.2f * u) + lift * (std::cos(t * 5.5f + u * 7) * 1.6f * u);
-        V acc = V{0, -2.f, 0} + wiggle * (1 - lash) + out * 2.f;   // a pull outward keeps it reaching away from the hand
-        if (lash > 0) acc = acc + g.lash_dir[h] * (60.f * u * (1 - lt));   // the crack runs out toward the tip
-        const V now_p = p[i];
-        p[i] = p[i] + (p[i] - q[i]) * .975f + acc * (dt * dt);   // little damping: it keeps swinging, like a vine
-        q[i] = now_p;
-    }
-    p[0] = q[0] = root;
-    for (int pass = 0; pass < 4; ++pass)   // keep each link its length
-        for (int i = 1; i < kVineN; ++i) {
-            V d = p[i] - p[i - 1];
-            const float l = std::sqrt(dot(d, d));
-            if (l < 1e-5f) d = out * seg;
-            else d = d * (seg / l);
-            p[i] = p[i - 1] + d;
+    const float phase = g.lash_ns[h] ? static_cast<float>(now - g.lash_ns[h]) * 1e-9f / .5f : 1.f;
+    const float lash = phase < 1 ? std::sin(kPi * phase) : 0.f;
+    const float extent = reach * std::max(grow, .05f);
+    const V direction = norm(out * (1 - lash) + g.lash_dir[h] * lash);
+    V desired = root + direction * (extent * (1 + .25f * lash));
+    float target[3];
+    const bool targeted = lash > 0 && g.lash_target_valid[h] && vr_camera::world_point(g.lash_target[h], g.epoch, target);
+    if (targeted) desired = desired * (1 - lash) + vec(target) * lash;
+    if (!g.vine_live[h]) g.vine_tip[h] = desired;
+    else g.vine_tip[h] = g.vine_tip[h] + (desired - g.vine_tip[h]) * (1 - std::exp(-24.f * dt));
+    g.vine_live[h] = true;
+    // Bound the lag after a tracking jump; a vine cannot stretch across the room.
+    V delta = g.vine_tip[h] - root;
+    if (!targeted && length(delta) > extent * 1.3f) g.vine_tip[h] = root + norm(delta) * (extent * 1.3f);
+    const V tip = g.vine_tip[h];
+    const V c1 = root + out * (extent * .34f);
+    const V c2 = tip - direction * (extent * .27f) + V{0, -extent * .12f * (1 - lash), 0};
+    V rings[kVineN][8];
+    const V chord = norm(tip - root);
+    V side = norm(cross(chord, std::fabs(chord.y) < .9f ? V{0, 1, 0} : V{1, 0, 0}));
+    for (int i = 0; i < kVineN; ++i) {
+        const float u = static_cast<float>(i) / (kVineN - 1), v = 1 - u;
+        const V center = root * (v*v*v) + c1 * (3*v*v*u) + c2 * (3*v*u*u) + tip * (u*u*u);
+        const V tangent = norm((c1-root) * (3*v*v) + (c2-c1) * (6*v*u) + (tip-c2) * (3*u*u));
+        // Transport the cross section along the bend instead of restarting each cylinder's frame.
+        side = norm(side - tangent * dot(side, tangent));
+        const V up = cross(tangent, side);
+        const float radius = .016f * (1 - u * .7f);
+        for (int j = 0; j < 8; ++j) {
+            const float angle = 2 * kPi * j / 8;
+            rings[i][j] = center + (side * std::cos(angle) + up * std::sin(angle)) * radius;
         }
-    for (int i = 1; i < kVineN; ++i) {   // draw: thick and purple at the hand, thin and green at the tip
-        const float u0 = static_cast<float>(i - 1) / (kVineN - 1), u1 = static_cast<float>(i) / (kVineN - 1);
-        const Color col = mix(kDitto, {.30f, .78f, .25f}, std::min(1.f, u1 * 1.6f));
-        tube(p[i - 1], p[i], .016f * (1 - u0 * .7f), .016f * (1 - u1 * .7f), col, i == kVineN - 1);
+    }
+    for (int i = 1; i < kVineN; ++i) {
+        const float u = static_cast<float>(i) / (kVineN - 1);
+        const Color col = mix(kDitto, {.30f, .78f, .25f}, std::min(1.f, u * 1.6f));
+        for (int j = 0; j < 8; ++j) {
+            const int next = (j + 1) % 8;
+            triangle(rings[i-1][j], rings[i][j], rings[i][next], col);
+            triangle(rings[i-1][j], rings[i][next], rings[i-1][next], col);
+            if (i == kVineN - 1) triangle(tip, rings[i][next], rings[i][j], col);
+        }
     }
 }
-void pulse(uint64_t buttons, uint64_t now) {
+void pulse(uint64_t buttons, uint64_t now, int hand = 1) {
     g.pulse = buttons;
+    g.pulse_hand = hand;
     g.pulse_until = now + 120000000ull;
 }
 void reset_interaction() {
     g.touching = g.swiped = g.whip_armed = false;
     g.time = g.pulse_until = g.grip_start = 0;
     g.grip_was = g.grip_cast = false;
-    xr::spatial_input(0, 0, 0);
+    g.pulse_hand=-1;
+    for(int h=0;h<2;++h) {
+        g.morph[h]=0;g.vine_live[h]=false;g.raised_until[h]=g.swing_time[h]=g.lash_ns[h]=0;
+        g.grip_tap_was[h]=false;
+    }
+    uint64_t buttons=0,capture=0;
+    vr_inventory::merge_input(buttons,capture);
+    buttons|=vr_breath::buttons();
+    xr::spatial_input(buttons,capture,qpc::now_ns()+100000000ull);
 }
 void frame(bool playing, double, play::GameFrame *) { g.playing = playing; }
 void game_frame(::Ctx *c) {
@@ -433,12 +491,12 @@ void game_frame(::Ctx *c) {
     const auto head = xr::head_view();
     const auto left = xr::hand_view(0), right = xr::hand_view(1);
     const bool active =
-        xr::running() && head.valid && g.playing && settings::get_bool(settings::Key::VrFirstPerson) && !menu_has_selection();
+        xr::running() && head.valid && g.playing && settings::get_bool(settings::Key::VrFirstPerson) && !menu_has_selection() && !vr_avatar::swimming();
     if (!active) {
         reset_interaction();
         // menus and conversations (the game does not count those as play): no hands, but the 2D layer still floats in the world
         const bool sheet = xr::running() && head.valid && settings::get_bool(settings::Key::VrFirstPerson) &&
-                           settings::get_bool(settings::Key::VrFloatingHud);
+                           (settings::get_bool(settings::Key::VrFloatingHud) || vr_inventory::panel().active || vr_inventory::hide_models());
         static int was = -1;
         if (was != (sheet ? 1 : 0)) NXLOG_I("vr", "floating HUD %s (menu or conversation)", sheet ? "on" : "off");
         was = sheet ? 1 : 0;
@@ -468,8 +526,8 @@ void game_frame(::Ctx *c) {
     const uint8_t skill = guest::ok(character + kSelectedSkill, 1) ? guest::rd<uint8_t>(character + kSelectedSkill) : 0;
     if (skill != g.skill) NXLOG_I("vr", "selected move %u", skill);
     g.skill = skill;
-    const bool cutting = skill == kCutSkill, leafage = skill == kLeafageSkill;
-    const bool morphing = cutting || leafage;   // a move whose hands morph while a grip is squeezed
+    const bool cutting = skill == kCutSkill, leafage = skill == kLeafageSkill, smashing = skill == kSmashSkill;
+    const bool morphing = cutting || leafage || smashing;   // a move whose hands morph while a grip is squeezed
     {   // the morph: with Cut selected, squeezing a grip melts that hand into a purple blob and a blade grows out of it, and back
         // a moment after letting go (so a swing that ends with the grip open keeps its blade); about a third of a second each way
         static uint64_t last = now;
@@ -477,12 +535,16 @@ void game_frame(::Ctx *c) {
         last = now;
         for (int h = 0; h < 2; ++h) {
             const xr::HandView &hv = h ? right : left;
-            if (morphing && hv.squeeze > .6f) g.raised_until[h] = now + 300000000ull;
-            const bool claws = morphing && now < g.raised_until[h];
+            if (morphing && !vr_inventory::captured(h) && hv.squeeze > .6f) g.raised_until[h] = now + 300000000ull;
+            if (vr_inventory::captured(h)) {
+                g.raised_until[h]=0;g.morph[h]=0;g.lash_ns[h]=0;
+                if(g.pulse_hand==h)g.pulse_until=0;
+            }
+            const bool claws = morphing && !vr_inventory::captured(h) && now < g.raised_until[h];
             g.morph[h] = std::clamp(g.morph[h] + (claws ? dt : -dt) / .35f, 0.f, 1.f);
         }
     }
-    if (settings::get_bool(settings::Key::VrHands)) {
+    if (settings::get_bool(settings::Key::VrHands) && !vr_inventory::hide_models()) {
         for (int h = 0; h < 2; ++h) {
             const HandFrame &f = h ? right_frame : left_frame;
             const float m = g.morph[h];
@@ -495,6 +557,7 @@ void game_frame(::Ctx *c) {
             if (m < .5f) glove(f, h ? right : left, 1 - 1.6f * m);
             else if (cutting) blade(f, (m - .5f) * 2);
             else if (leafage) vine(f, h, (m - .5f) * 2, now);
+            else if (smashing) boxing_glove(f,h,(m-.5f)*2);
             // the blob: swells while the hand melts, shrinks as the blade forms
             const float blob = (m < .5f ? m * 2 : (1 - m) * 2) * .30f * f.size;
             if (blob > .002f) {
@@ -504,7 +567,7 @@ void game_frame(::Ctx *c) {
             }
         }
     }
-    const bool wrist = settings::get_bool(settings::Key::VrWrist) && left_frame.valid;
+    const bool wrist = settings::get_bool(settings::Key::VrWrist) && left_frame.valid && !vr_inventory::hide_models();
     std::fill(std::begin(g.scene.picture_rect), std::end(g.scene.picture_rect), 0.f);
     // the HUD rects in the square render, moved by the user's whole-HUD inset; a rect is lifted only while its wrist is drawn
     const auto lift = [&](int k, const float *native) {
@@ -515,7 +578,7 @@ void game_frame(::Ctx *c) {
         r[2] = native[2] * scale;
         r[3] = native[3] * scale;
     };
-    const bool sheet = settings::get_bool(settings::Key::VrFloatingHud);
+    const bool sheet = (settings::get_bool(settings::Key::VrFloatingHud) || vr_inventory::panel().active || vr_inventory::hide_models());
     Watch w{};
     if (wrist) {
         // Smartwatch scrolling: rest the right index fingertip on the face and slide it toward the fingers (next move) or the elbow
@@ -556,20 +619,20 @@ void game_frame(::Ctx *c) {
     uint64_t capture = g.touching ? hid::btn(hid::kBtnZR) : 0;
     for (int h = 0; h < 2; ++h) {   // with Cut or Leafage selected the grips grow claws or vines; a quick tap is still L or R
         const xr::HandView &hv = h ? right : left;
-        if (!morphing || !hv.grip.valid) {
+        if (!morphing || vr_inventory::captured(h) || !hv.grip.valid) {
             g.grip_tap_was[h] = false;
             continue;
         }
         capture |= hid::btn(h ? hid::kBtnR : hid::kBtnL);
         const bool held = hv.squeeze > .5f;
         if (held && !g.grip_tap_was[h]) g.grip_tap_start[h] = now;
-        if (!held && g.grip_tap_was[h] && now - g.grip_tap_start[h] < 300000000ull) pulse(hid::btn(h ? hid::kBtnR : hid::kBtnL), now);
+        if (!held && g.grip_tap_was[h] && now - g.grip_tap_start[h] < 300000000ull) pulse(hid::btn(h ? hid::kBtnR : hid::kBtnL), now,h);
         g.grip_tap_was[h] = held;
     }
     // Cut by swinging: a fast swing of either hand while it is a blade uses the move.
     for (int h = 0; h < 2; ++h) {
         const xr::HandView &hv = h ? right : left;
-        if (!morphing || g.morph[h] < .5f || !hv.grip.valid) {
+        if (!morphing || !settings::get_bool(settings::Key::VrWhipCast) || vr_inventory::captured(h) || g.morph[h] < .5f || !hv.grip.valid) {
             g.swing_time[h] = 0;
             continue;
         }
@@ -578,12 +641,43 @@ void game_frame(::Ctx *c) {
         if (dt > .003 && dt < .1 && now >= g.cut_cooldown) {
             const V v = (p - g.swing_prev[h]) * static_cast<float>(1 / dt);
             const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-            if (speed > vr_value("cut_speed", 1.8, 0.8, 5.0)) {
-                pulse(hid::btn(hid::kBtnZR), now);
-                if (leafage) g.lash_ns[h] = now, g.lash_dir[h] = v * (1 / speed);
+            float smash_target[3],world_hand[3],world_eye[3],world_direction[3];
+            const auto &aim=hv.aim;
+            const V forward=rotate(aim.quat,{0,0,-1}),end=vec(aim.pos)+forward;
+            const float reference_end[3]={end.x,end.y,end.z};
+            bool ray=aim.valid&&vr_camera::reference_point(aim.pos,aim.reference_epoch,world_eye)&&
+                     vr_camera::reference_point(reference_end,aim.reference_epoch,world_direction);
+            if(ray)for(int i=0;i<3;++i)world_direction[i]-=world_eye[i];
+            bool contact=!smashing;
+            if(smashing&&speed>.01f&&ray&&aim::vr_target(smash_target,world_eye,world_direction)&&vr_camera::reference_point(hv.grip.pos,hv.grip.reference_epoch,world_hand)) {
+                float distance2=0;
+                for(int k=0;k<3;++k) {const float d=std::max(0.f,std::fabs(world_hand[k]-smash_target[k])-50.f);distance2+=d*d;}
+                const V ahead=p+v*(.1f/speed);
+                const float reference_ahead[3]={ahead.x,ahead.y,ahead.z};float world_ahead[3];
+                if(vr_camera::reference_point(reference_ahead,hv.grip.reference_epoch,world_ahead)) {
+                    float toward=0,velocity2=0,target2=0;
+                    for(int k=0;k<3;++k) {const float a=world_ahead[k]-world_hand[k],b=smash_target[k]-world_hand[k];toward+=a*b;velocity2+=a*a;target2+=b*b;}
+                    contact=distance2<24.f*24.f&&toward>.2f*std::sqrt(velocity2*target2);
+                }
+            }
+            if (contact && speed > vr_value("cut_speed", 1.8, 0.8, 5.0)) {
+                if(smashing) aim::begin_vr_strike(now,smash_target,world_eye,world_direction);
+                pulse(hid::btn(hid::kBtnZR), now,h);
+                if (leafage) {
+                    // The native move follows the aiming controller, not the sideways velocity of the whip.
+                    g.lash_target_valid[h] = ray&&aim::begin_vr_strike(now,g.lash_target[h],world_eye,world_direction);
+                    if(g.lash_target_valid[h]) {
+                        // Stop on the near face instead of passing through the middle of the block.
+                        float extent=0;
+                        for(int i=0;i<3;++i)extent=std::max(extent,std::fabs(world_eye[i]-g.lash_target[h][i]));
+                        if(extent>50)for(int i=0;i<3;++i)g.lash_target[h][i]+=(world_eye[i]-g.lash_target[h][i])*(50.f/extent);
+                    }
+                    g.lash_ns[h] = now;
+                    g.lash_dir[h] = aim.valid ? norm(forward) : norm(v);
+                }
                 g.cut_cooldown = now + 450000000ull;
-                xr::haptic(h, .35f, .05f);
-                NXLOG_I("vr", "gesture %s: %s swing %.1f m/s", cutting ? "cut" : "leafage", h ? "right" : "left", static_cast<double>(speed));
+                xr::haptic(h, smashing?.6f:.35f, .05f);
+                NXLOG_I("vr", "gesture %s: %s swing %.1f m/s", cutting ? "cut" : smashing ? "rock smash" : "leafage", h ? "right" : "left", static_cast<double>(speed));
             }
         }
         g.swing_prev[h] = p;
@@ -595,7 +689,7 @@ void game_frame(::Ctx *c) {
     if(g.action!=action) NXLOG_I("vr","diagnostic native action %u",action);
     g.action = action;
     const bool whip_controls =
-        settings::get_bool(settings::Key::VrWhipCast) && play_camera_free() && right.grip.valid && !g.touching && !morphing;
+        settings::get_bool(settings::Key::VrWhipCast) && play_camera_free() && right.grip.valid && !g.touching && !morphing && !vr_inventory::captured(1);
     if (whip_controls) {
         capture |= hid::btn(hid::kBtnR);
         const bool held = right.squeeze > .65f;
@@ -654,7 +748,10 @@ void game_frame(::Ctx *c) {
     } else {
         g.ui_placed = false;
     }
-    xr::spatial_input(now < g.pulse_until ? g.pulse : 0, capture, now + 150000000ull);
+    uint64_t buttons=now < g.pulse_until ? g.pulse : 0;
+    vr_inventory::merge_input(buttons,capture);
+    buttons|=vr_breath::buttons();
+    xr::spatial_input(buttons,capture,now + 150000000ull);
     xr::set_spatial_scene(g.scene);
     for (int k = 0; k < 2; ++k) {   // the lifted HUD pieces are painted over with the world behind them in the eye images
         const float *r = g.scene.picture_rect + 4 * k;
@@ -662,7 +759,7 @@ void game_frame(::Ctx *c) {
         ui_layer::set_background_region(k, {r[0] - margin, r[1] - margin, r[2] + 2 * margin, r[3] + 2 * margin});
     }
 }
-void install(const FeatureInstall &in) { g.base = in.base; }
+void install(const FeatureInstall &in) { g.base = in.base; (void)vr_tool_mesh::boxing(); }
 void remove() {
     g.scene.count = 0;
     xr::set_spatial_scene(g.scene);

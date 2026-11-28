@@ -130,6 +130,10 @@ struct State {
     bool sharpener_tried = false, sharpener_logged = false;
     uint32_t logged_eye_w = 0, logged_eye_h = 0;
     std::atomic<bool> shortcuts_enabled{true};
+    std::atomic<bool> head_steering{true};
+    int panel_hand = -1;
+    float held_panel_width = .45f;
+    uint64_t panel_attach_ns = 0;
     std::atomic<uint32_t> commands{0};
     bool left_click_was = false, right_click_was = false, left_click_used = false, right_click_used = false;
     uint64_t left_click_ns = 0, right_click_ns = 0;

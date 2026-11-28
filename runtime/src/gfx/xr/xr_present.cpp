@@ -121,14 +121,21 @@ bool create_transport() {
 // Called only by the headset frame loop. No handoff mutex is held while waiting for OpenXR or submitting work.
 void transport_frame() {
     State& st = s();
+    // Ready means submitted by the game queue. Only signalled work is ready for the compositor: waiting for a future
+    // game submission here can hold the headset queue past its display interval and force half-rate presentation.
+    uint64_t completed = 0;
+    if (vkGetSemaphoreCounterValue(st.vk_device, st.ready, &completed) != VK_SUCCESS) return;
     int chosen = -1;
     {
         std::lock_guard<std::mutex> lk(st.fm);
         for (int i = 0; i < State::kStages; ++i)
-            if (st.stages[i].state == ImageState::Ready && (chosen < 0 || st.stages[i].ready_value > st.stages[chosen].ready_value)) chosen = i;
+            if (st.stages[i].state == ImageState::Ready && st.stages[i].ready_value <= completed &&
+                (chosen < 0 || st.stages[i].ready_value > st.stages[chosen].ready_value)) chosen = i;
         if (chosen < 0) return;
         for (int i = 0; i < State::kStages; ++i)
-            if (i != chosen && st.stages[i].state == ImageState::Ready) st.stages[i].state = ImageState::Free;
+            if (i != chosen && st.stages[i].state == ImageState::Ready &&
+                st.stages[i].ready_value < st.stages[chosen].ready_value) st.stages[i].state = ImageState::Free;
+        // Keep newer submitted pairs queued: their GPU marker may become ready at the next display interval.
         st.stages[chosen].state = ImageState::Reading;
         st.stages[chosen].consumed_value = ++st.consumed_counter;
     }

@@ -3,6 +3,7 @@
 #include "xr/xr_internal.h"
 #include <algorithm>
 #include <cstring>
+#include <cmath>
 #include "nxrt/config.h"
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
@@ -79,6 +80,13 @@ void spatial_input(uint64_t buttons, uint64_t capture, uint64_t until_ns) {
     std::lock_guard<std::mutex> lock(s().gm);
     s().spatial_buttons.store(buttons); s().spatial_capture.store(capture); s().spatial_until.store(until_ns);
 }
+void attach_panel(int hand, float width) {
+    std::lock_guard<std::mutex> lock(s().gm);
+    s().panel_hand = hand >= 0 && hand < 2 ? hand : -1;
+    s().held_panel_width = std::clamp(width, .2f, 1.f);
+    s().panel_attach_ns = qpc::now_ns();
+}
+void set_head_steering(bool enabled) { s().head_steering.store(enabled, std::memory_order_relaxed); }
 void set_shortcuts_enabled(bool enabled) { s().shortcuts_enabled.store(enabled, std::memory_order_relaxed); }
 void set_sharpness(float amount) { s().sharpness.store(std::clamp(amount, 0.f, 1.f), std::memory_order_relaxed); }
 uint32_t take_commands() { return s().commands.exchange(0, std::memory_order_relaxed); }
@@ -89,6 +97,22 @@ Pad pad() {
     { std::lock_guard<std::mutex> lock(st.gm);
       if (qpc::now_ns() < st.spatial_until.load()) p.buttons = (p.buttons & ~st.spatial_capture.load()) | st.spatial_buttons.load(); }
     p.lx = st.pad_lx.load(); p.ly = st.pad_ly.load(); p.rx = st.pad_rx.load(); p.ry = st.pad_ry.load();
+    if (st.head_steering.load() && st.world_mode.load()) {
+        std::lock_guard<std::mutex> lock(st.gm);
+        const auto &head = st.tracking[0];
+        if (head.valid) {
+            const float *q = head.quat;
+            const float fx = -2.f * (q[0]*q[2] + q[3]*q[1]);
+            const float fz = 2.f * (q[0]*q[0] + q[1]*q[1]) - 1.f;
+            const float horizontal = std::sqrt(fx*fx + fz*fz);
+            if (horizontal > .15f) {
+                const float cs = -fz / horizontal, sn = -fx / horizontal;
+                const float x = static_cast<float>(p.lx), y = static_cast<float>(p.ly);
+                p.lx = static_cast<int32_t>(std::clamp(cs*x - sn*y, -32767.f, 32767.f));
+                p.ly = static_cast<int32_t>(std::clamp(sn*x + cs*y, -32767.f, 32767.f));
+            }
+        }
+    }
     return p;
 }
 } // namespace nxrt::xr
