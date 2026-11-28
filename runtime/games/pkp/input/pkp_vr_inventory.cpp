@@ -9,7 +9,7 @@
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
 #include "nxrt/qpc.h"
-#include "nxrt/spatial_math.h"
+#include "nxrt/spatial_grab.h"
 #include "nxrt/xr.h"
 #include "render/pkp_vr_handset.h"
 #include "render/pkp_vr_tool_mesh.h"
@@ -24,7 +24,9 @@ struct State {
     Mode mode = Mode::Closed;
     bool owned[2] = {}, grip[2] = {}, trigger = false, seen_menu = false;
     int hand = 0;
-    bool tip_valid[2] = {}, grab_was = false;
+    bool tip_valid[2] = {}, grab_was[2] = {}, trigger_was[2] = {};
+    spatial::Grabbable object;
+    spatial::Vec3 stow_front;
     spatial::Vec3 tip[2];
     uint64_t base = 0;
     float forward_x = 0, forward_z = -1;
@@ -41,6 +43,7 @@ void close() {
         NXLOG_I("vr", "back bag: closed from mode %d", static_cast<int>(g.mode));
     g.mode = Mode::Closed;
     g.panel = {};
+    g.object.clear();
     g.open_since = 0;
     xr::attach_panel(-1, 0);
 }
@@ -71,7 +74,7 @@ void game_frame(::Ctx*) {
         fx = g.forward_x;
         fz = g.forward_z;
     }
-    bool behind[2] = {};
+    bool behind[2] = {}, fresh[2] = {};
     for (int h = 0; h < 2; ++h) {
         const auto& hv = h ? right : left;
         if (!hv.grip.valid) {
@@ -81,6 +84,7 @@ void game_frame(::Ctx*) {
         const float dx = hv.grip.pos[0] - head.center[0], dy = hv.grip.pos[1] - head.center[1], dz = hv.grip.pos[2] - head.center[2];
         behind[h] = !vr_handset::captured(h) && dx * fx + dz * fz < -.08f && dy > -.7f && dy < .3f && dx * dx + dz * dz < .85f * .85f;
         const bool held = hv.squeeze > .5f;
+        fresh[h] = held && !g.grip[h];
         // Capture even before the squeeze: no morph animation may begin inside the
         // bag zone.
         if (behind[h])
@@ -94,7 +98,7 @@ void game_frame(::Ctx*) {
                 g.hand = h;
                 g.since = now;
                 xr::haptic(h, .18f, .03f);
-            } else if (h == g.hand && (g.mode == Mode::Bag || g.mode == Mode::Camera)) {
+            } else if (h == g.hand && g.mode == Mode::Camera) {
                 press(hid::kBtnB, now);
                 close();
                 xr::haptic(h, .18f, .03f);
@@ -109,6 +113,11 @@ void game_frame(::Ctx*) {
         else if (!behind[g.hand]) {
             press(hid::kBtnX, now);
             g.mode = Mode::Bag;
+            const spatial::Vec3 normal{-fx, 0, -fz};
+            const spatial::RigidPose pose{
+                spatial::vec(holding.grip.pos) + spatial::Vec3{0, .02f, 0} - normal * .08f, {-fz, 0, fx}, {0, 1, 0}, normal};
+            g.object.hold(g.hand, spatial::vec(holding.grip.pos), holding.grip.quat, pose);
+            g.stow_front = spatial::vec(holding.grip.pos) - spatial::vec(head.center);
             NXLOG_I("vr", "back bag: opening native inventory");
             g.since = now;
             g.seen_menu = false;
@@ -121,71 +130,108 @@ void game_frame(::Ctx*) {
             close();
     }
     g.panel = {};
-    if (g.mode == Mode::Bag && holding.grip.valid) {
+    if (g.mode == Mode::Bag && g.object.valid()) {
+        int owner = g.object.hand();
+        if (owner >= 0) {
+            const auto hv = xr::hand_view(owner);
+            if (!hv.grip.valid || hv.squeeze < .35f) {
+                g.object.release();
+                NXLOG_I("vr", "back bag: released in place");
+            } else {
+                g.object.follow(spatial::vec(hv.grip.pos), hv.grip.quat);
+                const auto d = spatial::vec(hv.grip.pos) - spatial::vec(head.center);
+                if (d.x * fx + d.z * fz > 0)
+                    g.stow_front = d;
+                if (behind[owner] && spatial::length(d - g.stow_front) > .12f) {
+                    press(hid::kBtnB, now);
+                    close();
+                    xr::haptic(owner, .18f, .03f);
+                    return;
+                }
+            }
+        }
+        bool acquired[2] = {};
+        for (int h = 0; h < 2; ++h) {
+            const auto hv = xr::hand_view(h);
+            if (!fresh[h] || !hv.grip.valid || h == g.object.hand())
+                continue;
+            const auto d = g.object.pose().local(spatial::vec(hv.grip.pos));
+            // Keep the front item opening free for an equip grip; its back and the
+            // case edges remain available for moving the bag itself.
+            const bool item_opening = std::fabs(d.x) < .275f && d.y > .008f && d.y < .332f && d.z > .04f;
+            const bool frame = std::fabs(d.x) < .40f && d.y > -.36f && d.y < .43f && std::fabs(d.z) < .25f && !item_opening;
+            if (!frame)
+                continue;
+            g.object.hold(h, spatial::vec(hv.grip.pos), hv.grip.quat, g.object.pose());
+            g.hand = h;
+            g.stow_front = spatial::vec(hv.grip.pos) - spatial::vec(head.center);
+            acquired[h] = true;
+            xr::haptic(h, .18f, .03f);
+            NXLOG_I("vr", "back bag: grabbed frame with hand %d", h);
+            break;
+        }
         if (menu_has_selection()) {
-            if (!g.seen_menu) g.open_since = now;
+            if (!g.seen_menu)
+                g.open_since = now;
             g.seen_menu = true;
         } else if ((g.seen_menu && now - g.since > 400000000ull) || (!g.seen_menu && now - g.since > 2000000000ull)) {
             close();
             return;
         }
         g.panel.active = true;
-        for (int i = 0; i < 3; ++i)
-            g.panel.center[i] = holding.grip.pos[i];
-        g.panel.hand = g.hand;
-        // Start at native menu readiness so the transition cannot consume the visible opening.
+        g.panel.hand = g.object.hand();
         g.panel.open = g.open_since ? std::clamp(static_cast<float>(now - g.open_since) * 1e-9f / .32f, 0.f, 1.f) : 0;
         g.panel.open = g.panel.open * g.panel.open * (3 - 2 * g.panel.open);
-        const spatial::Vec3 normal{-fx, 0, -fz};
-        for (int i = 0; i < 3; ++i)
-            g.panel.bag_center[i] = holding.grip.pos[i];
-        g.panel.bag_center[0] -= normal.x * .08f;
-        g.panel.bag_center[1] += .02f;
-        g.panel.bag_center[2] -= normal.z * .08f;
-        g.panel.center[0] = g.panel.bag_center[0] + normal.x * .18f;
-        g.panel.center[1] = g.panel.bag_center[1] + .17f;
-        g.panel.center[2] = g.panel.bag_center[2] + normal.z * .18f;
-        g.panel.right[0] = -fz;
-        g.panel.right[2] = fx;
-        const auto& other = g.hand ? left : right;
-        const bool trigger = other.trigger > .6f;
-        const bool grabbing = other.squeeze > .6f;
-        if (g.tip_valid[1 - g.hand]) {
-            const auto d = g.tip[1 - g.hand] - spatial::vec(g.panel.center);
-            const float side = d.x * (-fz) + d.z * fx, depth = spatial::dot(d, normal);
-            g.panel.item_hover =
-                std::fabs(side) < g.panel.width * .5f && std::fabs(d.y) < g.panel.height * .5f && depth > -.12f && depth < .10f;
-            if (grabbing && !g.grab_was && g.panel.item_hover && g.panel.open > .9f) {
-                press(hid::kBtnA, now);
-                xr::haptic(1 - g.hand, .25f, .04f);
-                NXLOG_I("vr", "back bag: grabbed selected native item");
-            }
-        }
-        g.grab_was = grabbing;
-        if (other.aim.valid && g.panel.open > .9f) {
-            const auto& a = other.aim;
-            const float* aq = a.quat;
-            const float ray[3] = {-2 * (aq[0] * aq[2] + aq[3] * aq[1]), -2 * (aq[1] * aq[2] - aq[3] * aq[0]),
-                                  2 * (aq[0] * aq[0] + aq[1] * aq[1]) - 1};
-            const float denom = ray[0] * fx + ray[2] * fz;
-            if (std::fabs(denom) > .01f) {
-                const float t = ((g.panel.center[0] - a.pos[0]) * fx + (g.panel.center[2] - a.pos[2]) * fz) / denom;
-                const float dx = a.pos[0] + ray[0] * t - g.panel.center[0], dy = a.pos[1] + ray[1] * t - g.panel.center[1],
-                            dz = a.pos[2] + ray[2] * t - g.panel.center[2];
-                const float x = dx * g.panel.right[0] + dz * g.panel.right[2];
-                g.panel.camera_hover = t > 0 && t < 2 && x > g.panel.width*.5f+.03f && x < g.panel.width*.5f+.15f && dy > -.065f && dy < .065f;
-                if (g.panel.camera_hover && trigger && !g.trigger) {
-                    press(hid::kBtnB, now);
-                    g.mode = Mode::CameraWait;
-                    NXLOG_I("vr", "back bag: camera tile selected");
-                    g.since = now;
-                    xr::haptic(1 - g.hand, .25f, .04f);
+        const auto& pose = g.object.pose();
+        const auto center = pose.origin + pose.normal * .18f + pose.up * .17f;
+        const float body[] = {pose.origin.x, pose.origin.y, pose.origin.z};
+        const float cp[] = {center.x, center.y, center.z};
+        const float rp[] = {pose.right.x, pose.right.y, pose.right.z};
+        const float up[] = {pose.up.x, pose.up.y, pose.up.z};
+        std::copy_n(body, 3, g.panel.bag_center);
+        std::copy_n(cp, 3, g.panel.center);
+        std::copy_n(rp, 3, g.panel.right);
+        std::copy_n(up, 3, g.panel.up);
+        for (int h = 0; h < 2; ++h) {
+            const auto hv = xr::hand_view(h);
+            const bool trigger = hv.trigger > .6f, grabbing = hv.squeeze > .6f;
+            if (h != g.object.hand() && !acquired[h]) {
+                if (g.tip_valid[h]) {
+                    const auto d = g.tip[h] - center;
+                    const float side = spatial::dot(d, pose.right), y = spatial::dot(d, pose.up), depth = spatial::dot(d, pose.normal);
+                    const bool over =
+                        std::fabs(side) < g.panel.width * .5f && std::fabs(y) < g.panel.height * .5f && depth > -.12f && depth < .10f;
+                    g.panel.item_hover |= over;
+                    if (grabbing && !g.grab_was[h] && over && g.panel.open > .9f) {
+                        press(hid::kBtnA, now);
+                        xr::haptic(h, .25f, .04f);
+                    }
+                }
+                if (hv.aim.valid && g.panel.open > .9f) {
+                    const auto ray = spatial::rotate(hv.aim.quat, {0, 0, -1});
+                    const float denom = spatial::dot(ray, pose.normal);
+                    if (std::fabs(denom) > .01f) {
+                        const float t = spatial::dot(center - spatial::vec(hv.aim.pos), pose.normal) / denom;
+                        const auto d = spatial::vec(hv.aim.pos) + ray * t - center;
+                        const float x = spatial::dot(d, pose.right), y = spatial::dot(d, pose.up);
+                        const bool over =
+                            t > 0 && t < 2 && x > g.panel.width * .5f + .03f && x < g.panel.width * .5f + .15f && std::fabs(y) < .065f;
+                        g.panel.camera_hover |= over;
+                        if (over && trigger && !g.trigger_was[h]) {
+                            press(hid::kBtnB, now);
+                            g.mode = Mode::CameraWait;
+                            g.hand = h;
+                            g.since = now;
+                            xr::haptic(h, .25f, .04f);
+                            NXLOG_I("vr", "back bag: camera tile selected");
+                        }
+                    }
                 }
             }
+            g.grab_was[h] = grabbing;
+            g.trigger_was[h] = trigger;
         }
-        g.trigger = trigger;
-    } else
-        g.trigger = false;
+    }
     if (g.mode == Mode::CameraWait && now - g.since > 350000000ull && g_playing && !menu_has_selection()) {
         // Let the clean world replace the bag image before keeping it as the photo
         // backdrop.

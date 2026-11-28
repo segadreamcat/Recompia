@@ -8,6 +8,7 @@ namespace vr_handset {
 bool active();
 bool busy();
 int holding_hand();
+void holding_offset(float out[3]);
 bool captured(int hand);
 // Exact fingertip from the same hand model that is rendered; no independent
 // approximation of the controller offset.

@@ -206,7 +206,7 @@ void held_glove(HandFrame f,xr::HandView hv) {
     const int phone=vr_handset::holding_hand();const auto bag=vr_inventory::panel();
     const bool holding=phone==f.side || (bag.active&&bag.hand==f.side);
     if(holding){hv.squeeze=.65f;hv.trigger=.15f;}
-    if(phone==f.side)f.origin=f.origin-rotate(hv.grip.quat,{0,0,1})*.06f+rotate(hv.grip.quat,{1,0,0})*(f.side?.04f:-.04f);
+    if(phone==f.side){float offset[3];vr_handset::holding_offset(offset);f.origin=f.origin+vec(offset);}
     glove(f,hv);
 }
 // The right index fingertip, straight or pulled in by the trigger.
