@@ -101,6 +101,7 @@ constexpr uint8_t kInputLockBit = 0x20;
 // ---- action component ([character + kAction]) ----
 // u16: the action running now. StartAction stores the started id at 0x710027e5d8 (its only non-zero writer); every end path writes 0.
 constexpr uint64_t kActionId = 0x984;
+constexpr uint16_t kFirstMoveAction = 878, kLastMoveAction = 885;
 
 // ---- save data ----
 constexpr uint64_t kSaveHeading = 0x741a10;      // the local player's heading while kPlayerMode and kPlayerModeByte are 0

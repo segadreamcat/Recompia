@@ -99,7 +99,7 @@ constexpr uint64_t kActionStart = 0x27e5d8;      // mid: StartAction, the action
 constexpr uint64_t kActionOwner = 0x978;         // action component: the character
 using layout::kAction;
 using layout::kActionId;
-constexpr uint32_t kFirstAbility = 878, kLastAbility = 885;  // the abilities' actions (Leafage, Rototiller, Water Gun, swing tools)
+constexpr uint32_t kFirstAbility = layout::kFirstMoveAction, kLastAbility = layout::kLastMoveAction;  // the abilities' actions (Leafage, Rototiller, Water Gun, swing tools)
 // character heading (layout::kHeading), save heading: both kPlayerMode and kPlayerModeByte 0 = the heading lives in the save data
 using layout::kPosition;
 using layout::kPlayerManager;

@@ -5,6 +5,7 @@
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_aim.h"
+#include "input/pkp_play.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/qpc.h"
 #include "nxrt/spatial_mesh.h"
@@ -28,7 +29,11 @@ struct State {
 void frame(bool playing, double, play::GameFrame*) { g.playing = playing; }
 void install(const FeatureInstall& in) { g.base = in.base; }
 void game_frame(::Ctx*) {
-    const bool active = vr_camera::first_person_active() && g.playing && !menu_has_selection() && !vr_avatar::swimming() &&
+    const uint64_t player = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
+    const uint64_t component = guest::deref(player + layout::kAction);
+    const auto action = guest::ok(component, layout::kActionId + 2) ? guest::rd<uint16_t>(component + layout::kActionId) : 0;
+    const bool ability=action>=layout::kFirstMoveAction&&action<=layout::kLastMoveAction;
+    const bool active = vr_camera::first_person_active() && (g.playing || (ability && play_follow_live())) && !menu_has_selection() && !vr_avatar::swimming() &&
                         !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() &&
                         settings::get_bool(settings::Key::VrTargetMarker);
     if (!active) {
@@ -37,14 +42,11 @@ void game_frame(::Ctx*) {
         return;
     }
     const auto now = qpc::now_ns();
-    if (now - g.sampled > 50000000ull) {
+    if ((g.playing || !g.valid) && now - g.sampled > 50000000ull) {
         g.sampled = now;
         g.valid = aim::vr_target(g.target);
     }
-    const uint64_t player = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
-    const uint64_t component = guest::deref(player + layout::kAction);
-    const auto action = guest::ok(component, layout::kActionId + 2) ? guest::rd<uint16_t>(component + layout::kActionId) : 0;
-    if (action != g.action && action >= 878 && action <= 900 && g.valid)
+    if (action != g.action && ability && g.valid)
         vr_feedback::strike(g.target);
     g.action = action;
 }

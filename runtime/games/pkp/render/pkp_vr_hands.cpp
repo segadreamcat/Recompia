@@ -444,8 +444,12 @@ void game_frame(::Ctx *c) {
         vr_handset::fingertip(h,point,f.valid);
         vr_inventory::fingertip(h,point,f.valid);
     }
+    const uint64_t character = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
+    const uint64_t action_component=guest::deref(character+layout::kAction);
+    const uint16_t current_action=guest::ok(action_component,layout::kActionId+2)?guest::rd<uint16_t>(action_component+layout::kActionId):0;
+    const bool ability=current_action>=layout::kFirstMoveAction&&current_action<=layout::kLastMoveAction;
     const bool active =
-        xr::running() && head.valid && (g.playing || (g.tilling && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !vr_photo::active() && !vr_inventory::busy() && !menu_has_selection() && !vr_avatar::swimming();
+        xr::running() && head.valid && (g.playing || ((g.tilling || ability) && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !vr_photo::active() && !vr_inventory::busy() && !menu_has_selection() && !vr_avatar::swimming();
     if (!active) {
         if (!head.valid) g.tool_on[0] = g.tool_on[1] = false;
         reset_interaction();
@@ -485,7 +489,6 @@ void game_frame(::Ctx *c) {
     vr_feedback::draw(g.scene);
     vr_feeding::draw(g.scene);
     vr_petting::draw(g.scene);
-    const uint64_t character = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
     const uint8_t skill = guest::ok(character + kSelectedSkill, 1) ? guest::rd<uint8_t>(character + kSelectedSkill) : 0;
     if (skill != g.skill) NXLOG_I("vr", "selected move %u", skill);
     g.skill = skill;
@@ -607,7 +610,7 @@ void game_frame(::Ctx *c) {
     // Cut by swinging: a fast swing of either hand while it is a blade uses the move.
     for (int h = 0; h < 2; ++h) {
         const xr::HandView &hv = h ? right : left;
-        if (tilling || !morphing || !settings::get_bool(settings::Key::VrWhipCast) || hand_captured(h) || !g.tool_on[h] || g.morph[h] < .5f || !hv.grip.valid) {
+        if (!g.playing || tilling || !morphing || !settings::get_bool(settings::Key::VrWhipCast) || hand_captured(h) || !g.tool_on[h] || g.morph[h] < .5f || !hv.grip.valid) {
             g.punch_ready[h] = true;
             g.swing_time[h] = 0;
             continue;
@@ -660,9 +663,7 @@ void game_frame(::Ctx *c) {
         g.swing_prev[h] = p;
         g.swing_time[h] = now;
     }
-    const uint64_t manager = guest::deref(g.base + layout::kPlayerManager), player = guest::deref(manager + layout::kManagerPlayer),
-                   component = guest::deref(player + layout::kAction);
-    const uint16_t action = guest::ok(component, layout::kActionId + 2) ? guest::rd<uint16_t>(component + layout::kActionId) : 0;
+    const uint16_t action=current_action;
     if(g.action!=action) NXLOG_I("vr","diagnostic native action %u",action);
     g.action = action;
     const bool whip_controls =
