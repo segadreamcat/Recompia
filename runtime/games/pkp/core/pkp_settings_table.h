@@ -85,7 +85,7 @@ inline constexpr Spec kSpecs[] = {
     live(b(VrBreathInhale, "vr_breath_inhale", true, "Experimental local headset-microphone breath noise holds Y to inhale; the ordinary button remains available.")),
     live(d(VrBreathSensitivity, "vr_breath_sensitivity", 1.0, 0.5, 3.0, "Breath activation sensitivity; higher needs less microphone noise.")),
     live(b(VrPocketDex, "vr_pocket_dex", true, "Grip beside your hip and lift the physical Pokedex. Release to float, grip the case to move it, carry behind your back to stow.")),
-    live(b(VrBackpack, "vr_backpack", true, "Reach behind your back, grip and bring the bag forward. Its item slots include a camera shortcut. Back reaches suppress ability morphs until release.")),
+    live(b(VrBackpack, "vr_backpack", true, "Reach behind your back, grip and bring the bag forward. Grip its miniature camera or press X in free play to draw a camera without stopping movement.")),
     live(b(VrWrist, "vr_wrist", true, "A wristwatch on the left hand shows the selected move; slide the right index finger across its face to change moves.")),
     live(b(VrFloatingHud, "vr_floating_hud", true, "In VR, conversations, menus, prompts and talk bubbles float in the world on a sheet in front of you that stays put while you look around, instead of being painted on your eyes.")),
     live(b(VrWhipCast, "vr_whip_cast", true, "Physical move gestures: grip to morph, then swing Cut/Leafage, punch Rock Smash or circle both arms for Rototiller. The trigger still works.")),

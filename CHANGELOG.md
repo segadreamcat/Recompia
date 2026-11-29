@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: draw the camera with X or grip its matching bag miniature, keep walking in stereo and save clean photos from the held lens.
+
 - VR: align floating device draws, soften shorter vine waves, add a tracked live-preview camera, restore first-person Surf and offer hardware fixed foveated shading.
 
 - VR: play a quick backpack flap opening after inventory readiness and flip open the pocket device shell.
@@ -196,7 +198,7 @@
 
 ### Highlights
 - **Co-op: the host's game now runs the group's quests.** A teammate's quest steps (talks, scenes, walking to the spot, bringing an item) are made by the host for everyone, so quests no longer stall, skip ahead or fire only when a teammate goes home
-- **Co-op: PokÃƒÆ’Ã‚Â©dex, habitats, moves, emotes, areas and buildings are shared**, also with anyone who joins later
+- **Co-op: PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©dex, habitats, moves, emotes, areas and buildings are shared**, also with anyone who joins later
 - **Launcher: Stable and Experimental channels, with a version picker next to Play**
 
 ### Known issues
@@ -211,19 +213,19 @@
 - Changed who moves quests on: the host's game decides when the group's quests move on. A teammate's game asks the host's game to make each quest step for everyone, and a teammate whose own world was further along can no longer jump the group ahead. Playing alone is unchanged
   - A step the host cannot take yet is kept for the whole session and made as soon as it can
 - Fixed a teammate who fell behind on a quest (for example the campfire quest) waiting a long time: they now catch up in seconds
-- Fixed teammates getting the short visitor reply: a teammate who talks to a PokÃƒÆ’Ã‚Â©mon now gets its own conversation, story and quest talks, as the host does. One player at a time still talks to a PokÃƒÆ’Ã‚Â©mon
-- Fixed two PokÃƒÆ’Ã‚Â©mon of the same kind (two Peakychu, say) blocking each other's talks
+- Fixed teammates getting the short visitor reply: a teammate who talks to a PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon now gets its own conversation, story and quest talks, as the host does. One player at a time still talks to a PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon
+- Fixed two PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon of the same kind (two Peakychu, say) blocking each other's talks
 - Fixed the Tangrowth campfire: a teammate who places it no longer hears "It's a tad far away...", so the scene plays and the quest moves on
 - Fixed quest text and story events on a teammate waiting until they went home: events held back for an unanswered online request now go through after 5 seconds
 - Added shared talks and scenes: when one player finishes a talk or a scene, every player's game remembers it, and the story lines waiting for it move on, also for players who join later
 - Added the DLC quests to the shared quests
 - Added quest music and the time-skip fade for teammates (the clock still follows the host)
-- Added shared PokÃƒÆ’Ã‚Â©dex entries and habitats, with the game's own "registered" or "new habitat" scene, or a line in the message log when the PokÃƒÆ’Ã‚Â©mon is not near
+- Added shared PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©dex entries and habitats, with the game's own "registered" or "new habitat" scene, or a line in the message log when the PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon is not near
 - Added shared moves, emotes, areas and buildings: what one player learns, visits or builds, every player gets
 - Fixed an ability the story takes away (for example after quest 664) coming back from a teammate who still had it
-- Fixed a one-off PokÃƒÆ’Ã‚Â©mon request handed in by a teammate not counting toward the town's "hand in requests" goal until the host met that PokÃƒÆ’Ã‚Â©mon
-- Fixed a daily PokÃƒÆ’Ã‚Â©mon request counting toward that goal once for every player in the session instead of once
-- Fixed a PokÃƒÆ’Ã‚Â©mon a teammate's scene moves into its house staying marked as still waiting to move in on that teammate
+- Fixed a one-off PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon request handed in by a teammate not counting toward the town's "hand in requests" goal until the host met that PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon
+- Fixed a daily PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon request counting toward that goal once for every player in the session instead of once
+- Fixed a PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon a teammate's scene moves into its house staying marked as still waiting to move in on that teammate
 
 ### Launcher
 - Changed the Testing channel to **Experimental**, and moved the channel and version choice next to the Play button (and in **Settings > About**), replacing **Choose a version**
@@ -243,21 +245,21 @@
 - Linux: fixed the sampling profiler (`[prof] sample_hz`) writing no samples, and freeze reports having no host stack for the stuck threads. SuspendThread and GetThreadContext now stop a running thread with a signal, as macOS does with its thread calls (#814)
 - Launcher: the Testing channel is now **Experimental**, and the channel and version are picked next to the Play button (and in Settings > About) instead of with Choose a version. On **Stable**, **Latest** updates as before, or pick any stable release to stay on it with no updates. On **Experimental**, pick one of all the prereleases, each testing its own features; nothing updates by itself there. Players who were on Testing are moved to Stable with Latest.
 - Co-op: the DLC quests are shared between players like the main story quests: when one player moves a DLC quest on, every player's quest moves on too.
-- Co-op: when a story scene a teammate plays moves a PokÃƒÆ’Ã‚Â©mon into its house, only the host's world registers the move; the teammate's game no longer marks that PokÃƒÆ’Ã‚Â©mon as still waiting to move in. Press **Set up again** after updating (a new game hook point).
-- Co-op: when a teammate hands in a one-off PokÃƒÆ’Ã‚Â©mon request, it now counts toward the town's "hand in requests" goal right away, for the area they are in, instead of waiting until the host meets that PokÃƒÆ’Ã‚Â©mon. The rest of what the request changes in the host's world is kept in the host's save until then, so it is no longer lost when the session ends first.
-- Co-op: a daily (general) PokÃƒÆ’Ã‚Â©mon request handed in by any player now counts once toward the town's "hand in requests" goal, instead of once more for every player in the session. Press **Set up again** after updating (a new game hook point).
+- Co-op: when a story scene a teammate plays moves a PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon into its house, only the host's world registers the move; the teammate's game no longer marks that PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon as still waiting to move in. Press **Set up again** after updating (a new game hook point).
+- Co-op: when a teammate hands in a one-off PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon request, it now counts toward the town's "hand in requests" goal right away, for the area they are in, instead of waiting until the host meets that PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon. The rest of what the request changes in the host's world is kept in the host's save until then, so it is no longer lost when the session ends first.
+- Co-op: a daily (general) PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon request handed in by any player now counts once toward the town's "hand in requests" goal, instead of once more for every player in the session. Press **Set up again** after updating (a new game hook point).
 - Co-op: a teammate who places the campfire next to Tangrowth no longer hears "It's a tad far away...": the game now checks the distance once the host has put the campfire in that teammate's world, so the scene plays and the quest moves on. Press **Set up again** after updating (a new game hook point).
-- Co-op: a teammate who talks to a PokÃƒÆ’Ã‚Â©mon now gets that PokÃƒÆ’Ã‚Â©mon's own conversation, story and quest talks included, as the host does, instead of the short visitor reply. One player at a time still talks to a PokÃƒÆ’Ã‚Â©mon. Press **Set up again** after updating, and every player on the same build.
+- Co-op: a teammate who talks to a PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon now gets that PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon's own conversation, story and quest talks included, as the host does, instead of the short visitor reply. One player at a time still talks to a PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon. Press **Set up again** after updating, and every player on the same build.
 - Co-op: an ability the story takes away (for example after quest 664) now stays away for every player, instead of coming back from a teammate who still had it. Press **Set up again** after updating (new game hook points).
 - Co-op: teammates now hear the music a quest step starts, and see the screen fade when a quest skips the time of day (the clock itself still follows the host).
 - Co-op: a teammate whose game fell behind on a quest (for example the campfire quest) now catches up in seconds: the quests it waits on are moved on first, and a quest the game had not put on its list yet is listed the way the game does it.
 - Co-op: the host's game now decides when the group's quests move on. A teammate's game no longer finishes or starts a quest by itself (so a teammate whose own world was further along can no longer jump the group ahead); when a teammate does a quest step themselves (a talk, a scene, walking to the spot, bringing an item), their game asks the host's game to make that step for everyone. Playing alone is unchanged. Every player needs the same build.
 - Co-op: when one player finishes a talk or a scene, every player's game now remembers it too: the same conversations are not offered again to the others, and the story lines that wait for that scene move on in the group's save on the host, also for players who join later.
-- Co-op: PokÃƒÆ’Ã‚Â©dex entries and habitats are shared. When a teammate meets a new PokÃƒÆ’Ã‚Â©mon or finds a new habitat, every player gets it in their own PokÃƒÆ’Ã‚Â©dex and habitat list too, with the game's own "registered" or "new habitat" scene (or a line in the message log when that PokÃƒÆ’Ã‚Â©mon is not near them). Anyone who joins later gets the group's finds. Needs **Set up again** (new hook points), and every player on the same build
+- Co-op: PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©dex entries and habitats are shared. When a teammate meets a new PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon or finds a new habitat, every player gets it in their own PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©dex and habitat list too, with the game's own "registered" or "new habitat" scene (or a line in the message log when that PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon is not near them). Anyone who joins later gets the group's finds. Needs **Set up again** (new hook points), and every player on the same build
 - Co-op: moves, emotes, areas and buildings are shared. When a teammate learns a new move or emote, every player learns it too, with the game's own scene. The areas the group has been to count as visited for every player (in their own save too), and the buildings anyone has built are in everyone's building list. Anyone who joins later gets the group's unlocks, with one line in the message log.
 - Co-op: story events that a teammate's game held back for an unanswered online request (they played all at once when the teammate dropped home) are now let through after 5 seconds. The co-op trace also logs every story event a teammate's game still holds back, to find the rest of the missing quest text. Press **Set up again** after updating (a new game hook point).
 - Launcher: a new look with a rail of games on the left, a Home with one big Play button for each game, and Recompia: Co-op with its own Home. It also downloads, updates and starts Zonith, with its own What's New, and on Linux and the Steam Deck it reads the controller itself (LT/RT switch games, Start plays).
-- Co-op: two PokÃƒÆ’Ã‚Â©mon of the same kind (two Peakychu, say) no longer block each other's talks: while a teammate talks to one, you can talk to the other. Every player needs the same build.
+- Co-op: two PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon of the same kind (two Peakychu, say) no longer block each other's talks: while a teammate talks to one, you can talk to the other. Every player needs the same build.
 
 ## 0.15.1 (build S: Sloth Hotfix a1)
 
@@ -280,7 +282,7 @@
 - The group travels to another area together or not at all. A move to another area asks the whole group with the game's own poll; it goes ahead only if everyone answers yes, and the host then takes everyone along. On a no, nobody moves. A teammate's map trip that everyone agrees to now actually takes the group there. Needs **Set up again** (a new hook point), and every player on the same build
 - The game now waits for every player only at the very start of a new co-op world. Once the story has begun, a player who is not online no longer freezes the others, and they can join at any time.
 - Launcher: the Co-op page says plainly that co-op is experimental and needs its own new save, which starts from the beginning.
-- Fixed Bulbasaur never coming to the tall grass after Squirtle when another player than the host had the talk that sends it there, which left the story stuck. Such talks now bring the PokÃƒÆ’Ã‚Â©mon into the host's world, the group's. A world already stuck this way is not repaired: start a new co-op save.
+- Fixed Bulbasaur never coming to the tall grass after Squirtle when another player than the host had the talk that sends it there, which left the story stuck. Such talks now bring the PokÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©mon into the host's world, the group's. A world already stuck this way is not repaired: start a new co-op save.
 - Shop purchases are shared: whatever one player buys in a shop (an item, an upgrade such as the Backpack Upgrade, a recipe) every other player gets too, with a line in the message log, and so does anyone who joins the group later. Only the buyer pays. A one-of-a-kind item that is sold out after a teammate bought it is no longer missed. The host's shop now sells the Backpack Upgrade (Packing Tips), PP Up and the other items it only showed offline (#780). Needs **Set up again** (a new hook point), and every player on the same build
 
 ## 0.15.0 (build S: Sloth)
@@ -572,7 +574,7 @@
 ### Launcher
 - Added play time on Home and in **Settings > Saves > Profiles**: the game's own count from the save, so it includes your time from before this update
   - A profile shows it once you have played it with this version
-- Added Brazilian Portuguese: it follows a Portuguese system on its own, or pick **PortuguÃƒÆ’Ã‚Âªs (Brasil)** in **Settings > About > Language**
+- Added Brazilian Portuguese: it follows a Portuguese system on its own, or pick **PortuguÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âªs (Brasil)** in **Settings > About > Language**
 - Fixed an update stopping with "The prepared game code cannot be put in place (this release changes lifter)" in a game folder first installed from 0.9.0 or older
 
 ### Linux & Steam Deck
@@ -719,7 +721,7 @@
 - Link Play: everyone in a session needs the same gameplay mods; the Link Play page lists the ones you have on
 
 ### Launcher
-- Faster **Set up again** after an update: only the parts of the game code that changed compile again (one new hook point: 231 ÃƒÂ¢Ã¢â‚¬Â¡Ã¢â‚¬â„¢ 9 of 231 parts); the rest come from the compile cache
+- Faster **Set up again** after an update: only the parts of the game code that changed compile again (one new hook point: 231 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ 9 of 231 parts); the rest come from the compile cache
   - When an update only changes the runtime, Play says it is a quick relink (about a minute) instead of a 7-minute rebuild
   - The first rebuild after this version still compiles everything once, to fill the cache
 
@@ -1237,7 +1239,7 @@ The Monkey patch is all about quality of life: tidy bags in one press, aim where
 ### Performance
 - Fixed a long frame about once a second on some handhelds and PCs: walking and turning juddered even when the frame rate looked fine (#276)
   - Before: the game reads a few tiny textures back from the graphics card about once a second. The read first waited a whole frame (about 17 ms at 60 fps) for the render thread to take it, which it almost never did, then forced the work through anyway. That held up the game's main thread
-  - Now: the read starts the work at once. On a PC at 60 fps, long frames per 10 s: 4.2 ÃƒÂ¢Ã¢â‚¬Â¡Ã¢â‚¬â„¢ 0.0 (3 runs each), the slowest texture read: 79 ms ÃƒÂ¢Ã¢â‚¬Â¡Ã¢â‚¬â„¢ 6 ms
+  - Now: the read starts the work at once. On a PC at 60 fps, long frames per 10 s: 4.2 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ 0.0 (3 runs each), the slowest texture read: 79 ms ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ 6 ms
   - Setting: `[nvn] readback_grace_ms` is now 0 by default (`-2` brings back the old wait of one frame). `[nvn] readback_log = true` logs how long each read takes, for bug reports
   - Still not: confirmed on a Steam Deck or a Legion Go S only after this release. If you still see the hitch, please send a `pkp.log` with `readback_log = true`
 - Changed the keyboard-icon check for the title screen so it no longer walks every texture once a second for the whole session (#280)
@@ -1318,7 +1320,7 @@ The Monkey patch is all about quality of life: tidy bags in one press, aim where
 - `tools/shaders/ampere/frontend/AmpereEmit.cs` `EmitLop3Ampere`: read LOP3/ULOP3 operands after the predicate destination
   - The decoder (like nvdisasm) puts Pd before Rd (`LOP3.LUT P2, RZ, R22, 0x1, RZ, 0xc0, !PT`); the emitter read Rd first, so a, b, c and the LUT were one operand late and Pd stayed false
   - 112,542 such instructions in 32,630 corpus blocks; IADD3, LEA, IMAD and MATCH already handled predicate outputs; R2UR, FLO and LDG never carry one here
-- `launcher/src-tauri/src/shaders.rs`: `TRANSLATOR_REV` 1 ÃƒÂ¢Ã¢â‚¬Â¡Ã¢â‚¬â„¢ 2
+- `launcher/src-tauri/src/shaders.rs`: `TRANSLATOR_REV` 1 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¡ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ 2
   - `stale_blocks` retranslates the 32,630 hashes in `rev2_blocks.txt` (SPIR-V differs before/after the fix over the full 2.0.1 corpus)
   - Blocks the game built at runtime (a few hundred, including the outline's lighting shader) are retranslated by `translate_missing`
   - Loose `.spv` files are replaced; packed `spirv.archive` gets a newer segment; the boot preload pack drops changed `results.tsv` entries

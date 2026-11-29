@@ -12,16 +12,30 @@ using namespace detail;
 EyeView eye_view() {
     State& st = s();
     std::lock_guard<std::mutex> lk(st.gm);
-    if (!st.running.load() || !st.world_mode.load() || !st.tracking[0].valid || !st.tracking[1].valid) return {};
-    if (st.cur_eye != 0) {
-        st.cur_eye = 0;
-        const uint64_t frame = ++st.next_id;
-        for (int e = 0; e < 2; ++e) {
-            st.cur_views[e] = st.tracking[e]; st.cur_views[e].frame = frame;
-            st.cur_hands[e] = st.hands[e];
-        }
-    } else st.cur_eye = 1;
-    return st.cur_views[st.cur_eye];
+    if (!st.running.load() || !st.world_mode.load() || !st.tracking[0].valid || !st.tracking[1].valid)
+        return {};
+    if (st.cur_eye == 0) {
+        st.cur_eye = 1;
+        return st.cur_views[1];
+    }
+    const auto now = qpc::now_ns();
+    if (st.cur_eye == 1 && st.picture_camera.load() && (st.picture_force.load() || now - st.picture_ns >= 125000000ull)) {
+        st.cur_eye = 2;
+        st.picture_ns = now;
+        st.picture_force.store(false);
+        auto view = st.tracking[0];
+        view.eye = 2;
+        view.frame = ++st.next_id;
+        return view;
+    }
+    st.cur_eye = 0;
+    const uint64_t frame = ++st.next_id;
+    for (int e = 0; e < 2; ++e) {
+        st.cur_views[e] = st.tracking[e];
+        st.cur_views[e].frame = frame;
+        st.cur_hands[e] = st.hands[e];
+    }
+    return st.cur_views[0];
 }
 
 Tag game_present() {
@@ -49,6 +63,7 @@ void note_world_view(const EyeView& view) {
     std::lock_guard<std::mutex> lk(st.gm);
     st.camera = {};
     st.camera.eye = view.eye; st.camera.frame = view.frame; st.camera.view = view;
+    st.camera.picture = view.eye==2;
     st.camera.world = view.valid && st.world_mode.load();
 }
 
@@ -86,15 +101,13 @@ void attach_panel(int hand, float width) {
     s().held_panel_width = std::clamp(width, .2f, 1.f);
     s().panel_attach_ns = qpc::now_ns();
 }
-void set_spatial_panel(bool enabled) {
-    if(enabled && !s().spatial_panel.load())s().spatial_panel_since.store(qpc::now_ns());
-    s().spatial_panel.store(enabled);
-}
 void set_head_steering(bool enabled) { s().head_steering.store(enabled, std::memory_order_relaxed); }
 void set_shortcuts_enabled(bool enabled) { s().shortcuts_enabled.store(enabled, std::memory_order_relaxed); }
 void set_sharpness(float amount) { s().sharpness.store(std::clamp(amount, 0.f, 1.f), std::memory_order_relaxed); }
 void set_foveation(bool enabled) { s().foveation.store(enabled); }
 bool foveation_enabled() { return running() && s().world_mode.load() && s().foveation.load(); }
+void set_picture_camera(bool enabled) { s().picture_camera.store(enabled); }
+uint64_t raw_buttons() { return running()?s().pad_buttons.load():0; }
 uint32_t take_commands() { return s().commands.exchange(0, std::memory_order_relaxed); }
 Pad pad() {
     State& st = s(); Pad p;

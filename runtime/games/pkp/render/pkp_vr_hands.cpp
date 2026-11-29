@@ -477,6 +477,7 @@ void reset_interaction() {
     }
     uint64_t buttons=0,capture=0;
     vr_inventory::merge_input(buttons,capture);
+    vr_photo::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
     buttons|=vr_breath::buttons();
     xr::spatial_input(buttons,capture,qpc::now_ns()+100000000ull);
@@ -487,6 +488,7 @@ void game_frame(::Ctx *c) {
         return;
     const uint64_t now = qpc::now_ns();
     g.scene.count = 0;
+    g.scene.external_picture = false;
     std::fill(std::begin(g.scene.picture_rect), std::end(g.scene.picture_rect), 0.f);
     const auto head = xr::head_view();
     const auto left = xr::hand_view(0), right = xr::hand_view(1);
@@ -498,12 +500,12 @@ void game_frame(::Ctx *c) {
         vr_inventory::fingertip(h,point,f.valid);
     }
     const bool active =
-        xr::running() && head.valid && (g.playing || (g.tilling && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !vr_inventory::busy() && !menu_has_selection() && !vr_avatar::swimming();
+        xr::running() && head.valid && (g.playing || (g.tilling && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !vr_photo::active() && !vr_inventory::busy() && !menu_has_selection() && !vr_avatar::swimming();
     if (!active) {
         reset_interaction();
         // menus and conversations (the game does not count those as play): no hands, but the 2D layer still floats in the world
         const bool sheet = xr::running() && head.valid && settings::get_bool(settings::Key::VrFirstPerson) &&
-                           (settings::get_bool(settings::Key::VrFloatingHud) || vr_handset::active() || vr_inventory::panel().active || vr_inventory::hide_models());
+                           (settings::get_bool(settings::Key::VrFloatingHud) || vr_handset::active() || vr_inventory::panel().active || vr_inventory::hide_models() || vr_photo::active());
         static int was = -1;
         if (was != (sheet ? 1 : 0)) NXLOG_I("vr", "floating HUD %s (menu or conversation)", sheet ? "on" : "off");
         was = sheet ? 1 : 0;
@@ -524,7 +526,7 @@ void game_frame(::Ctx *c) {
         xr::set_spatial_scene(g.scene);
         ui_layer::set_background_region(0, {});
         const float *r = g.scene.picture_rect + 4;
-        ui_layer::set_background_region(1, (vr_handset::active() || vr_inventory::panel().active) ? ui_layer::Region{0,0,1,1} : (r[2] > 0 ? ui_layer::Region{r[0], r[1], r[2], r[3]} : ui_layer::Region{}));
+        ui_layer::set_background_region(1, (vr_handset::active() || vr_inventory::panel().active || vr_photo::active()) ? ui_layer::Region{0,0,1,1} : (r[2] > 0 ? ui_layer::Region{r[0], r[1], r[2], r[3]} : ui_layer::Region{}));
         return;
     }
     if (head.reference_epoch != g.epoch) {
@@ -591,7 +593,7 @@ void game_frame(::Ctx *c) {
         r[2] = native[2] * scale;
         r[3] = native[3] * scale;
     };
-    const bool sheet = (settings::get_bool(settings::Key::VrFloatingHud) || vr_handset::active() || vr_inventory::panel().active || vr_inventory::hide_models());
+    const bool sheet = (settings::get_bool(settings::Key::VrFloatingHud) || vr_handset::active() || vr_inventory::panel().active || vr_inventory::hide_models() || vr_photo::active());
     Watch w{};
     if (wrist) {
         // Smartwatch scrolling: rest the right index fingertip on the face and slide it toward the fingers (next move) or the elbow
@@ -767,6 +769,7 @@ void game_frame(::Ctx *c) {
     }
     uint64_t buttons=now < g.pulse_until ? g.pulse : 0;
     vr_inventory::merge_input(buttons,capture);
+    vr_photo::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
     buttons|=vr_breath::buttons();
     const bool tiller = g.tiller.update(now,head,left,right,tilling && !g.touching && !hand_captured(0) && !hand_captured(1) &&

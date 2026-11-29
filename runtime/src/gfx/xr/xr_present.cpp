@@ -43,13 +43,49 @@ struct EyeShot {
     std::mutex m;
     std::string path;
     uint64_t requested_ns = 0, ready = 0;
-    bool recorded = false, busy = false;
+    bool recorded = false, busy = false, picture = false;
     gfx::Device* device = nullptr;
     gfx::Buffer buffer;
     VkFormat format = VK_FORMAT_UNDEFINED;
     uint32_t w = 0, h = 0, crop[4] = {};
     std::atomic<int> state{0};
 } g_shot;
+void record_shot(gfx::Device& device, VkCommandBuffer cb, const StageImage& image, const Tag& tag, bool picture) {
+    const auto w = image.w, h = image.h;
+    std::lock_guard<std::mutex> shot_lock(g_shot.m);
+    const bool bgra = image.format == VK_FORMAT_B8G8R8A8_SRGB || image.format == VK_FORMAT_B8G8R8A8_UNORM;
+    const bool rgba = image.format == VK_FORMAT_R8G8B8A8_SRGB || image.format == VK_FORMAT_R8G8B8A8_UNORM;
+    if (g_shot.picture == picture && !g_shot.path.empty() && !g_shot.busy && !g_shot.recorded && (bgra || rgba) &&
+        device.create_buffer(static_cast<VkDeviceSize>(w) * h * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, gfx::MemoryUse::Readback,
+                             &g_shot.buffer, "vr eye shot") == VK_SUCCESS) {
+        VkBufferImageCopy region{};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = {w, h, 1};
+        vkCmdCopyImageToBuffer(cb, image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_shot.buffer.buffer, 1, &region);
+        VkBufferMemoryBarrier hb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        hb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        hb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+        hb.srcQueueFamilyIndex = hb.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        hb.buffer = g_shot.buffer.buffer;
+        hb.size = VK_WHOLE_SIZE;
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &hb, 0, nullptr);
+        g_shot.recorded = true;
+        g_shot.device = &device;
+        g_shot.format = image.format;
+        g_shot.w = w, g_shot.h = h;
+        // the lens's visible region inside the wider rendered picture (tangents: left, right, up, down)
+        uint32_t x0 = 0, x1 = w, y0 = 0, y1 = h;
+        const float fx = tag.fov[1] - tag.fov[0], fy = tag.fov[2] - tag.fov[3];
+        if (!picture && tag.fov_ok && fx > 0 && fy > 0) {
+            auto clampu = [](float v, uint32_t n) { return static_cast<uint32_t>(std::clamp(v, 0.f, static_cast<float>(n))); };
+            x0 = clampu((tag.view.tan_left - tag.fov[0]) / fx * w, w), x1 = clampu((tag.view.tan_right - tag.fov[0]) / fx * w, w);
+            y0 = clampu((tag.fov[2] - tag.view.tan_up) / fy * h, h), y1 = clampu((tag.fov[2] - tag.view.tan_down) / fy * h, h);
+            if (x1 <= x0 + 16 || y1 <= y0 + 16)
+                x0 = 0, x1 = w, y0 = 0, y1 = h;
+        }
+        g_shot.crop[0] = x0, g_shot.crop[1] = y0, g_shot.crop[2] = x1 - x0, g_shot.crop[3] = y1 - y0;
+    }
+}
 void destroy_stage(StageImage& image) {
     if (image.view) vkDestroyImageView(s().vk_device, image.view, nullptr);
     if (image.image) vkDestroyImage(s().vk_device, image.image, nullptr);
@@ -141,8 +177,7 @@ void transport_frame() {
     }
     Stage& stage = st.stages[chosen];
     const bool world = stage.world;
-    const bool overlay = stage.overlay;
-    const int count = world || overlay ? 2 : 1;
+    const int count = world ? 2 : 1;
     const Tag tags[2] = {stage.tags[0], stage.tags[1]};
     const uint32_t width = stage.image[0].w, height = stage.image[0].h;
     std::lock_guard<std::mutex> queue_lock(*st.vk_queue_mutex);
@@ -151,7 +186,7 @@ void transport_frame() {
     if (vkBeginCommandBuffer(stage.command, &begin) != VK_SUCCESS) { give_up("headset command begin failed"); return; }
     for (int e = 0; e < count; ++e) {
         StageImage& image = stage.image[e];
-        Swap& swap = overlay ? st.overlay_swap[e] : world ? st.swap[e] : st.panel;
+        Swap& swap = world ? st.swap[e] : st.panel;
         if (!ensure_swap(swap, image.w, image.h)) { give_up("headset swapchain creation failed"); return; }
         uint32_t index = 0;
         XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
@@ -177,7 +212,7 @@ void transport_frame() {
     submit.pWaitSemaphoreInfos = &wait; submit.pSignalSemaphoreInfos = &signal; submit.pCommandBufferInfos = &command;
     if (vkQueueSubmit2(st.xr_queue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS) { give_up("headset transfer submit failed"); return; }
     for (int e = 0; e < count; ++e) {
-        Swap& swap = overlay ? st.overlay_swap[e] : world ? st.swap[e] : st.panel;
+        Swap& swap = world ? st.swap[e] : st.panel;
         XrSwapchainImageReleaseInfo ri{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
         if (!ok(st.f.ReleaseSwapchainImage(swap.sc, &ri), "xrReleaseSwapchainImage")) { give_up("headset image release failed"); return; }
     }
@@ -185,8 +220,6 @@ void transport_frame() {
         st.published_tags[0] = tags[0]; st.published_tags[1] = tags[1];
         st.published_pair = 0; st.published_ns = qpc::now_ns();
         if (++st.pairs_published == 1) NXLOG_I(kTag, "first complete stereo pair published (%ux%u); camera-driven eyes, separate image transport", width, height);
-    } else if (overlay) {
-        st.overlay_tags[0]=tags[0];st.overlay_tags[1]=tags[1];st.overlay_ns=qpc::now_ns();
     } else st.panel_ns = qpc::now_ns();
 }
 
@@ -200,7 +233,6 @@ void destroy_images() {
         if (stage.pool) vkDestroyCommandPool(st.vk_device, stage.pool, nullptr);
     }
     for (auto& swap : st.swap) destroy_swap(swap);
-    for (auto& swap : st.overlay_swap) destroy_swap(swap);
     destroy_swap(st.panel);
     if (st.ready) vkDestroySemaphore(st.vk_device, st.ready, nullptr);
     if (st.consumed) vkDestroySemaphore(st.vk_device, st.consumed, nullptr);
@@ -215,18 +247,15 @@ Tag render_tag() { return t_render_tag; }
 
 void render_record(gfx::Device& device, VkCommandBuffer cb, VkImage source, VkFormat source_format, uint32_t source_w, uint32_t source_h, const int32_t crop[4], bool flip_y, const VkImage* background, const VkRect2D* background_rect) {
     State& st = s(); const Tag tag = t_render_tag;
-    const bool overlay = !tag.world && st.spatial_panel.load();
-    Tag overlay_tags[2];
-    if (overlay) {
-        std::lock_guard<std::mutex> tracking_lock(st.gm);
-        for (int e = 0; e < 2; ++e) {
-            overlay_tags[e].world = true;
-            overlay_tags[e].eye = e;
-            overlay_tags[e].view = st.tracking[e];
+    if(!running())return;
+    if(tag.picture) {
+        if(const auto* picture=spatial_capture_picture(device,cb,source,source_format,source_w,source_h,crop,flip_y,background,background_rect)) {
+            StageImage image{};image.image=picture->image;image.format=picture->format;image.w=picture->extent.width;image.h=picture->extent.height;
+            record_shot(device,cb,image,tag,true);
         }
-        if (!overlay_tags[0].view.valid || !overlay_tags[1].view.valid) return;
+        return;
     }
-    if (tag.eye < 0 || tag.eye > 1 || !running()) return;
+    if (tag.eye < 0 || tag.eye > 1) return;
     uint64_t consumed = 0, completed = 0;
     if (vkGetSemaphoreCounterValue(st.vk_device, st.consumed, &consumed) != VK_SUCCESS ||
         vkGetSemaphoreCounterValue(st.vk_device, st.ready, &completed) != VK_SUCCESS) return;
@@ -261,101 +290,68 @@ void render_record(gfx::Device& device, VkCommandBuffer cb, VkImage source, VkFo
             std::lock_guard<std::mutex> queue_lock(*st.game_queue_mutex);
             if (vkQueueSubmit2(st.game_queue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS) { give_up("staging reuse wait failed"); return; }
         }
-        stage.state = ImageState::Writing; stage.world = tag.world; stage.overlay = overlay; stage.frame = tag.frame;
+        stage.state = ImageState::Writing; stage.world = tag.world; stage.frame = tag.frame;
         stage.written[0] = stage.written[1] = false;
         if (tag.world) st.writing_stage = slot;
     }
     Stage& stage = st.stages[slot];
-    const int first_eye = tag.world ? tag.eye : 0;
-    for (int eye = first_eye; eye < (overlay ? 2 : first_eye + 1); ++eye) {
-        StageImage& image = stage.image[eye];
-        if (!ensure_stage(image, stage_format(source_format), w, h, stage.ready_value, completed)) {
-            if (!tag.world) stage.state = ImageState::Free;
-            return;
+    const int eye = tag.world ? tag.eye : 0;
+    StageImage& image = stage.image[eye];
+    if (!ensure_stage(image, stage_format(source_format), w, h, stage.ready_value, completed)) {
+        if (!tag.world) stage.state = ImageState::Free;
+        return;
+    }
+    barrier(cb, source, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+    barrier(cb, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
+    VkImageBlit blit{}; blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    blit.srcOffsets[0] = {x, flip_y ? y + static_cast<int32_t>(h) : y, 0};
+    blit.srcOffsets[1] = {x + static_cast<int32_t>(w), flip_y ? y : y + static_cast<int32_t>(h), 1};
+    blit.dstOffsets[1] = {static_cast<int32_t>(w), static_cast<int32_t>(h), 1};
+    vkCmdBlitImage(cb, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+    barrier(cb, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT);
+    barrier(cb, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+    // The desktop output pass runs after this capture. Apply its existing RCAS filter here to affect actual headset pixels.
+    const float sharpness = st.sharpness.load(std::memory_order_relaxed);
+    if (tag.world && sharpness > 0.f) {
+        if (!st.sharpener_tried) {
+            st.sharpener_tried = true;
+            st.sharpener = std::make_unique<extras::Fsr1Spatial>();
+            if (!st.sharpener->init(device)) { st.sharpener.reset(); NXLOG_W(kTag, "eye sharpening unavailable; retaining the unfiltered image"); }
         }
-        barrier(cb, source, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-        barrier(cb, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
-        VkImageBlit blit{}; blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        blit.srcOffsets[0] = {x, flip_y ? y + static_cast<int32_t>(h) : y, 0};
-        blit.srcOffsets[1] = {x + static_cast<int32_t>(w), flip_y ? y : y + static_cast<int32_t>(h), 1};
-        blit.dstOffsets[1] = {static_cast<int32_t>(w), static_cast<int32_t>(h), 1};
-        vkCmdBlitImage(cb, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
-        barrier(cb, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT);
-        barrier(cb, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-        // The desktop output pass runs after this capture. Apply its existing RCAS filter here to affect actual headset pixels.
-        const float sharpness = st.sharpness.load(std::memory_order_relaxed);
-        if (tag.world && sharpness > 0.f) {
-            if (!st.sharpener_tried) {
-                st.sharpener_tried = true;
-                st.sharpener = std::make_unique<extras::Fsr1Spatial>();
-                if (!st.sharpener->init(device)) { st.sharpener.reset(); NXLOG_W(kTag, "eye sharpening unavailable; retaining the unfiltered image"); }
-            }
-            if (st.sharpener && st.sharpener->sharpen_enlarged(cb, image.image, {w, h}, {w, h}, false, 1.f, sharpness)) {
-                const VkImage filtered = st.sharpener->output_image();
-                barrier(cb, filtered, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-                barrier(cb, image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-                VkImageBlit sharpened{}; sharpened.srcSubresource = sharpened.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-                sharpened.srcOffsets[1] = sharpened.dstOffsets[1] = {static_cast<int32_t>(w), static_cast<int32_t>(h), 1};
-                vkCmdBlitImage(cb, filtered, VK_IMAGE_LAYOUT_GENERAL, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &sharpened, VK_FILTER_NEAREST);
-                barrier(cb, filtered, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT);
-                barrier(cb, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-                if (!st.sharpener_logged) { st.sharpener_logged = true; NXLOG_I(kTag, "eye sharpening: native %ux%u, RCAS %.2f before headset transfer", w, h, sharpness); }
-            }
-        }
-        // Each lifted UI region in the eye image's coordinates (top-left, inside the crop).
-        VkImage backgrounds[ui_layer::kRegions]{};
-        VkRect2D excluded[ui_layer::kRegions]{};
-        for (int r = 0; background && background_rect && r < ui_layer::kRegions; ++r) {
-            if (!background[r]) continue;
-            backgrounds[r] = background[r];
-            excluded[r] = background_rect[r];
-            excluded[r].offset.x -= x;
-            excluded[r].offset.y = flip_y ? y + static_cast<int32_t>(h) - background_rect[r].offset.y - static_cast<int32_t>(excluded[r].extent.height)
-                                          : background_rect[r].offset.y - y;
-        }
-        spatial_render(device, cb, slot, eye, image, overlay ? overlay_tags[eye] : tag, backgrounds, excluded, flip_y, overlay);
-        if (tag.world && eye == 0) {   // a requested left-eye screenshot: copy the finished eye image out (it is in TRANSFER_SRC here)
-            std::lock_guard<std::mutex> shot_lock(g_shot.m);
-            const bool bgra = image.format == VK_FORMAT_B8G8R8A8_SRGB || image.format == VK_FORMAT_B8G8R8A8_UNORM;
-            const bool rgba = image.format == VK_FORMAT_R8G8B8A8_SRGB || image.format == VK_FORMAT_R8G8B8A8_UNORM;
-            if (!g_shot.path.empty() && !g_shot.busy && !g_shot.recorded && (bgra || rgba) &&
-                device.create_buffer(static_cast<VkDeviceSize>(w) * h * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, gfx::MemoryUse::Readback, &g_shot.buffer,
-                                     "vr eye shot") == VK_SUCCESS) {
-                VkBufferImageCopy region{};
-                region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-                region.imageExtent = {w, h, 1};
-                vkCmdCopyImageToBuffer(cb, image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_shot.buffer.buffer, 1, &region);
-                VkBufferMemoryBarrier hb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-                hb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; hb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-                hb.srcQueueFamilyIndex = hb.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                hb.buffer = g_shot.buffer.buffer; hb.size = VK_WHOLE_SIZE;
-                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &hb, 0, nullptr);
-                g_shot.recorded = true;
-                g_shot.device = &device;
-                g_shot.format = image.format;
-                g_shot.w = w, g_shot.h = h;
-                // the lens's visible region inside the wider rendered picture (tangents: left, right, up, down)
-                uint32_t x0 = 0, x1 = w, y0 = 0, y1 = h;
-                const float fx = tag.fov[1] - tag.fov[0], fy = tag.fov[2] - tag.fov[3];
-                if (tag.fov_ok && fx > 0 && fy > 0) {
-                    auto clampu = [](float v, uint32_t n) { return static_cast<uint32_t>(std::clamp(v, 0.f, static_cast<float>(n))); };
-                    x0 = clampu((tag.view.tan_left - tag.fov[0]) / fx * w, w), x1 = clampu((tag.view.tan_right - tag.fov[0]) / fx * w, w);
-                    y0 = clampu((tag.fov[2] - tag.view.tan_up) / fy * h, h), y1 = clampu((tag.fov[2] - tag.view.tan_down) / fy * h, h);
-                    if (x1 <= x0 + 16 || y1 <= y0 + 16) x0 = 0, x1 = w, y0 = 0, y1 = h;
-                }
-                g_shot.crop[0] = x0, g_shot.crop[1] = y0, g_shot.crop[2] = x1 - x0, g_shot.crop[3] = y1 - y0;
-            }
+        if (st.sharpener && st.sharpener->sharpen_enlarged(cb, image.image, {w, h}, {w, h}, false, 1.f, sharpness)) {
+            const VkImage filtered = st.sharpener->output_image();
+            barrier(cb, filtered, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+            barrier(cb, image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+            VkImageBlit sharpened{}; sharpened.srcSubresource = sharpened.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            sharpened.srcOffsets[1] = sharpened.dstOffsets[1] = {static_cast<int32_t>(w), static_cast<int32_t>(h), 1};
+            vkCmdBlitImage(cb, filtered, VK_IMAGE_LAYOUT_GENERAL, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &sharpened, VK_FILTER_NEAREST);
+            barrier(cb, filtered, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT);
+            barrier(cb, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+            if (!st.sharpener_logged) { st.sharpener_logged = true; NXLOG_I(kTag, "eye sharpening: native %ux%u, RCAS %.2f before headset transfer", w, h, sharpness); }
         }
     }
-    if (overlay) {
-        stage.tags[1]=overlay_tags[1];stage.written[1]=true;
+    // Each lifted UI region in the eye image's coordinates (top-left, inside the crop).
+    VkImage backgrounds[ui_layer::kRegions]{};
+    VkRect2D excluded[ui_layer::kRegions]{};
+    for (int r = 0; background && background_rect && r < ui_layer::kRegions; ++r) {
+        if (!background[r]) continue;
+        backgrounds[r] = background[r];
+        excluded[r] = background_rect[r];
+        excluded[r].offset.x -= x;
+        excluded[r].offset.y = flip_y ? y + static_cast<int32_t>(h) - background_rect[r].offset.y - static_cast<int32_t>(excluded[r].extent.height)
+                                      : background_rect[r].offset.y - y;
     }
-    st.capture_stage = slot; st.capture_eye = first_eye; st.capture_tag = overlay ? overlay_tags[0] : tag;
+    spatial_render(device, cb, slot, eye, image, tag, backgrounds, excluded, flip_y);
+    if (tag.world && eye == 0) record_shot(device,cb,image,tag,false);
+    st.capture_stage = slot; st.capture_eye = eye; st.capture_tag = tag;
 }
 
 void render_after_submit() {
     State& st = s(); t_render_tag = {};
-    if (st.capture_stage < 0) return;
+    if (st.capture_stage < 0) {
+        std::lock_guard<std::mutex> shot_lock(g_shot.m);
+        if(!g_shot.recorded)return;
+    }
     // This marker is queued after the present's command buffers, following submit_drain in the caller. The headset queue waits on it.
     const uint64_t ready = ++st.ready_counter;
     VkSemaphoreSubmitInfo signal{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
@@ -409,6 +405,7 @@ void render_after_submit() {
             }).detach();
         }
     }
+    if(st.capture_stage<0)return;
     std::lock_guard<std::mutex> lk(st.fm);
     Stage& stage = st.stages[st.capture_stage]; const int eye = st.capture_eye;
     stage.ready_value = ready; stage.written[eye] = true; stage.tags[eye] = st.capture_tag;
@@ -421,7 +418,7 @@ void render_after_submit() {
 } // namespace nxrt::xr
 
 namespace nxrt::xr {
-bool request_eye_shot(const char* png_path) {
+static bool request_shot(const char* png_path, bool picture) {
     using detail::g_shot;
     std::lock_guard<std::mutex> l(g_shot.m);
     if (!png_path || g_shot.busy || g_shot.recorded || !g_shot.path.empty()) {
@@ -433,8 +430,22 @@ bool request_eye_shot(const char* png_path) {
         return false;
     }
     g_shot.path = png_path;
+    g_shot.picture = picture;
+    if (picture)
+        detail::s().picture_force.store(true);
     g_shot.requested_ns = qpc::now_ns();
     g_shot.state.store(1);
+    return true;
+}
+bool request_eye_shot(const char* path) { return request_shot(path, false); }
+bool request_picture_shot(const char* path) { return request_shot(path, true); }
+bool cancel_picture_shot() {
+    using detail::g_shot;
+    std::lock_guard<std::mutex> lock(g_shot.m);
+    if (!g_shot.picture || g_shot.busy || g_shot.recorded || g_shot.path.empty())
+        return false;
+    g_shot.path.clear();
+    g_shot.state.store(3);
     return true;
 }
 int eye_shot_state() {

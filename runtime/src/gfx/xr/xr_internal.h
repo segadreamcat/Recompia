@@ -85,7 +85,7 @@ struct Stage {
     ImageState state = ImageState::Free;
     StageImage image[2];
     Tag tags[2];
-    bool written[2] = {}, world = false, overlay = false;
+    bool written[2] = {}, world = false;
     uint64_t frame = 0, ready_value = 0, consumed_value = 0;
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer command = VK_NULL_HANDLE;
@@ -126,14 +126,13 @@ struct State {
     std::atomic<uint64_t> spatial_buttons{0}, spatial_capture{0}, spatial_until{0};
     bool actions_ready = false;
     std::atomic<float> sharpness{0.f};
-    std::atomic<bool> foveation{false};
+    std::atomic<bool> foveation{false}, picture_camera{false}, picture_force{false};
+    uint64_t picture_ns = 0;
     std::unique_ptr<extras::Fsr1Spatial> sharpener; // game render queue only
     bool sharpener_tried = false, sharpener_logged = false;
     uint32_t logged_eye_w = 0, logged_eye_h = 0;
     std::atomic<bool> shortcuts_enabled{true};
     std::atomic<bool> head_steering{true};
-    std::atomic<bool> spatial_panel{false};
-    std::atomic<uint64_t> spatial_panel_since{0};
     int panel_hand = -1;
     float held_panel_width = .45f;
     uint64_t panel_attach_ns = 0;
@@ -165,9 +164,7 @@ struct State {
     uint64_t captured_frame = 0;
 
     // Headset-thread state; the render thread never acquires an OpenXR swapchain or accesses its VkQueue.
-    Swap swap[2], panel, overlay_swap[2];
-    uint64_t overlay_ns = 0;
-    Tag overlay_tags[2];
+    Swap swap[2], panel;
     int published_pair = -1;
     uint64_t published_ns = 0, panel_ns = 0;
     Tag published_tags[2];

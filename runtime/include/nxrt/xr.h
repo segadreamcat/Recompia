@@ -30,12 +30,12 @@ struct EyeView {
     bool valid = false;
     uint64_t frame = 0, reference_epoch = 0;
     float center[3] = {};
-    int eye = -1;                       // 0 left, 1 right
+    int eye = -1;                       // 0 left, 1 right, 2 auxiliary camera
     float pos[3] = {};
     float quat[4] = {0, 0, 0, 1};       // x, y, z, w
     float tan_left = -1, tan_right = 1, tan_up = 1, tan_down = -1;   // the eye's field of view as tangents (left and down negative)
 };
-// Camera update: selects the next eye; both eyes of a pair use one tracking snapshot. Invalid outside the active world camera.
+// Camera update: stereo eyes share one tracking snapshot. An enabled auxiliary camera returns eye 2 between complete pairs.
 EyeView eye_view();
 // Right controller aim pose from the same tracking snapshot; invalid when tracking is unavailable.
 EyeView hand_aim();
@@ -52,6 +52,7 @@ struct SpatialScene {
     static constexpr uint32_t kMaxVertices = 16380;   // two gloves (~10200) plus the wrist display and vine
     SpatialVertex vertices[kMaxVertices];
     uint32_t count = 0;
+    bool external_picture = false; // picture 1 uses the latest auxiliary camera image
     // Optional live picture regions, normalised top-left rects (x, y, w, h) of the presented image: [0..3] for vertices with picture 1,
     // [4..7] for picture 2. Picture 2 shows only the pixels the game's 2D changed over the region's background (ui_layer region 1), so an
     // empty HUD box draws nothing. Vertex UVs are 0..1 within the picture.
@@ -65,6 +66,7 @@ struct Tag {
     int eye = -1;                       // -1: not a VR frame
     uint64_t frame = 0;                 // the rendered camera pair (1, 2, ...)
     EyeView view;                       // exact raw reference-space pose used by this image
+    bool picture = false; // auxiliary view, never a headset eye
     bool world = false;                 // the camera module placed this eye in the world (else: a menu or the title, shown on a flat panel)
     bool fov_ok = false;                // fov holds the field of view the picture was really rendered with (tangents: left, right, up, down)
     float fov[4] = {};
@@ -87,6 +89,7 @@ struct Pad {
     int32_t lx = 0, ly = 0, rx = 0, ry = 0;
 };
 Pad pad();
+uint64_t raw_buttons();
 // Optional application commands from controller shortcuts, consumed by the game on its own frame thread.
 enum Command : uint32_t { kTogglePerspective = 1, kScreenshot = 2 };
 void set_shortcuts_enabled(bool enabled);
@@ -94,13 +97,16 @@ void set_shortcuts_enabled(bool enabled);
 void set_head_steering(bool enabled);
 // Show native panel images on a held screen over the last world pair. -1 restores ordinary presentation.
 void attach_panel(int hand, float width);
-// Render application spatial geometry with the live native panel as picture 1,
-// on a transparent stereo layer over the last world pair.
-void set_spatial_panel(bool enabled);
 // Contrast-adaptive sharpening of world eye images before headset handoff; 0 disables it.
 void set_sharpness(float amount);
 void set_foveation(bool enabled);
 bool foveation_enabled();
+// Sample an auxiliary application camera after completed stereo pairs, at most 8 Hz.
+void set_picture_camera(bool enabled);
+// Save the next auxiliary camera image; requests force a fresh image.
+bool request_picture_shot(const char* png_path);
+// Cancel an auxiliary request that has not yet reached the GPU.
+bool cancel_picture_shot();
 uint32_t take_commands();
 // A PNG of exactly what the headset shows the left eye (the game picture with the hands, watch and other spatial pieces drawn in, cropped
 // to the lens's visible region). Any thread; the next world-mode eye image is copied and written on a worker. False when one is pending.

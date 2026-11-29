@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/pkp_vr_backpack.h"
+#include "render/pkp_vr_camera_model.h"
 #include "core/pkp_settings.h"
 #include "nxrt/spatial_mesh.h"
 #include "render/pkp_vr_tool_mesh.h"
@@ -74,16 +75,8 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
     mesh.rounded_box(clasp + flap_normal * .009f, right, flap_up, .023f, .023f, 0, .0115f, {.6f, .67f, .7f});
     if (panel.open <= .85f) return;
     const Vec3 camera = center + right * (panel.width * .5f + .09f);
-    mesh.rounded_box(camera, right, up, .12f, .09f, .018f, .014f, panel.camera_hover ? Vec3{.15f, .5f, .28f} : Vec3{.82f, .85f, .87f});
-    mesh.rounded_box(camera + normal * .011f, right, up, .064f, .064f, .006f, .032f, {.025f, .035f, .05f});
-    mesh.rounded_box(camera - right * .038f + up * .025f + normal * .011f, right, up, .018f, .009f, .002f, .003f, {1, .94f, .65f});
-    mesh.rounded_box(camera + right * .035f + up * .047f, right, up, .024f, .009f, .016f, .004f, {.7f, .025f, .03f});
-    for (int i = 0; i < 16; ++i) {
-        const float a = i * 6.2831853f / 16, b = (i + 1) * 6.2831853f / 16;
-        const Vec3 at = camera + normal * .015f;
-        mesh.triangle(at, at + (right * std::cos(a) + up * std::sin(a)) * .025f, at + (right * std::cos(b) + up * std::sin(b)) * .025f,
-                      {.1f, .5f, .65f});
-    }
+    const RigidPose camera_pose{camera-normal*.015f,right*(-1),up,normal*(-1)};
+    vr_camera_model::draw(scene,camera_pose,1,.30f,true);
     if (panel.item_hover)
         mesh.quad(center - up * (panel.height * .5f + .012f) + normal * .003f, right, up, .12f, .004f, {.2f, .85f, .5f});
 }

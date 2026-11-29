@@ -17,7 +17,6 @@ bool captured(int hand);
 bool busy();
 void fingertip(int hand, const float point[3], bool valid);
 bool hide_models();
-bool photo_panel();
 Panel panel();
 void merge_input(uint64_t& buttons, uint64_t& capture);
 } // namespace vr_inventory

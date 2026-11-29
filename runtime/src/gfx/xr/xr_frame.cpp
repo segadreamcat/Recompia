@@ -118,7 +118,7 @@ void submit_layers(const XrFrameState& fs, bool& panel_mode, XrPosef& panel_pose
     XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
     const XrCompositionLayerBaseHeader* layers[2] = {};
     const bool attached = hand >= 0;
-    const bool menu = !st.spatial_panel.load() && st.panel_ns && (!attached || st.panel_ns>=attached_ns) && (attached || !st.world_mode.load() || st.published_pair < 0);
+    const bool menu = st.panel_ns && (!attached || st.panel_ns>=attached_ns) && (attached || !st.world_mode.load() || st.published_pair < 0);
     if (fs.shouldRender && menu && st.panel.sc) {
         if ((!panel_mode || st.panel_epoch != head.reference_epoch) && head.valid) {
             st.panel_epoch = head.reference_epoch;
@@ -166,22 +166,6 @@ void submit_layers(const XrFrameState& fs, bool& panel_mode, XrPosef& panel_pose
         if(overlay) layers[1]=layers[0];
         layers[0] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&projection);
         ei.layerCount = overlay ? 2 : 1;
-    }
-    XrCompositionLayerProjectionView overlay_views[2] = {{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW},{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
-    XrCompositionLayerProjection overlay{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
-    if (fs.shouldRender && st.spatial_panel.load() && st.overlay_ns >= st.spatial_panel_since.load() && st.overlay_ns && st.overlay_swap[0].sc && st.overlay_swap[1].sc) {
-        overlay.space=st.local;
-        overlay.layerFlags=XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
-        overlay.viewCount=2;overlay.views=overlay_views;
-        for(int e=0;e<2;++e) {
-            const auto& t=st.overlay_tags[e];auto& v=overlay_views[e];const auto& swap=st.overlay_swap[e];
-            std::memcpy(&v.pose.position,t.view.pos,sizeof t.view.pos);
-            std::memcpy(&v.pose.orientation,t.view.quat,sizeof t.view.quat);
-            v.fov={std::atan(t.view.tan_left),std::atan(t.view.tan_right),std::atan(t.view.tan_up),std::atan(t.view.tan_down)};
-            v.subImage.swapchain=swap.sc;
-            v.subImage.imageRect={{0,0},{static_cast<int32_t>(swap.w),static_cast<int32_t>(swap.h)}};
-        }
-        if(ei.layerCount<2)layers[ei.layerCount++]=reinterpret_cast<const XrCompositionLayerBaseHeader*>(&overlay);
     }
     ei.layers = ei.layerCount ? layers : nullptr;
     std::lock_guard<std::mutex> queue_lock(*st.vk_queue_mutex);

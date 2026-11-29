@@ -6,11 +6,11 @@ namespace nxrt::games::pkp {
 extern const Feature kVrPhotoFeature;
 namespace vr_photo {
 bool begin(int hand);
-void end();
-void capture();
+void end(bool force = false);
 bool active();
 int holding_hand();
-bool place(uint64_t view);
+bool view(xr::EyeView& eye);
 void draw(xr::SpatialScene& scene);
+void merge_input(uint64_t& buttons, uint64_t& capture);
 } // namespace vr_photo
 } // namespace nxrt::games::pkp

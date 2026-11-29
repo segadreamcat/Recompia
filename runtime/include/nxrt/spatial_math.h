@@ -20,4 +20,33 @@ inline Vec3 rotate(const float* q, Vec3 v) {
     const Vec3 u{q[0], q[1], q[2]}, t = cross(u, v) * 2;
     return v + t * q[3] + cross(u, t);
 }
+// Quaternion from an orthonormal right/up/back basis (matrix columns).
+inline void orientation(Vec3 right, Vec3 up, Vec3 back, float q[4]) {
+    const float trace = right.x + up.y + back.z;
+    if (trace > 0) {
+        const float s = 2 * std::sqrt(trace + 1);
+        q[3] = s * .25f;
+        q[0] = (up.z - back.y) / s;
+        q[1] = (back.x - right.z) / s;
+        q[2] = (right.y - up.x) / s;
+    } else if (right.x > up.y && right.x > back.z) {
+        const float s = 2 * std::sqrt(1 + right.x - up.y - back.z);
+        q[3] = (up.z - back.y) / s;
+        q[0] = s * .25f;
+        q[1] = (up.x + right.y) / s;
+        q[2] = (back.x + right.z) / s;
+    } else if (up.y > back.z) {
+        const float s = 2 * std::sqrt(1 + up.y - right.x - back.z);
+        q[3] = (back.x - right.z) / s;
+        q[0] = (up.x + right.y) / s;
+        q[1] = s * .25f;
+        q[2] = (back.y + up.z) / s;
+    } else {
+        const float s = 2 * std::sqrt(1 + back.z - right.x - up.y);
+        q[3] = (right.y - up.x) / s;
+        q[0] = (back.x + right.z) / s;
+        q[1] = (back.y + up.z) / s;
+        q[2] = s * .25f;
+    }
+}
 } // namespace nxrt::spatial

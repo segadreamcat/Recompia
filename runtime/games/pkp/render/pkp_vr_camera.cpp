@@ -19,7 +19,6 @@
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
-#include "core/pkp_player_pose.h"
 #include "input/pkp_play.h"
 #include "input/pkp_vr_inventory.h"
 #include "render/pkp_vr_handset.h"
@@ -116,6 +115,7 @@ void note_fov_from(const float* P) {
 int place_view(::Ctx* c, uint64_t view, bool follow) {
     if (!guest::ok(view, kBlockBytes)) return 0;
     xr::EyeView e = xr::eye_view();
+    if(e.valid && e.eye==2)vr_photo::view(e);
     const xr::EyeView raw_eye = e;
     if (e.valid && xr::mirror_x()) {   // [vr] mirror_x: a left-handed world
         e.pos[0] = -e.pos[0];
@@ -208,7 +208,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         aim_eye = add(anchor, yaw(scale(V3{hand.pos[0] - g.origin[0], hand.pos[1] - g.origin[1], hand.pos[2] - g.origin[2]}, s), g.yaw_s, g.yaw_c));
         aim_dir = yaw(rotate(hand.quat, V3{0, 0, -1}), g.yaw_s, g.yaw_c);
     }
-    {
+    if(e.eye!=2) {
         std::lock_guard<std::mutex> lk(g.aim_mutex);
         g.aim_eye = aim_eye; g.aim_dir = aim_dir; g.head_eye=head_eye;g.head_dir=fwd; g.aim_ns = qpc::now_ns(); g.aim_valid = true;
     }
@@ -239,7 +239,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
     g.eye_in_view.store(e.eye, std::memory_order_release);
     xr::note_world_view(raw_eye);
     // camera aim casts its ray from the follow camera's eye plus this offset (pkp_view_offset.h)
-    view_offset::set(0, eye.x - g.game[0], eye.y - g.game[1], eye.z - g.game[2]);
+    if(e.eye!=2)view_offset::set(0, eye.x - g.game[0], eye.y - g.game[1], eye.z - g.game[2]);
     {   // the field of view the picture gets, as far as known now (the projection hook refines it): last frame's projection of this view
         const float* P = reinterpret_cast<const float*>(view + 0xc0);
         note_fov_from(P);
@@ -271,10 +271,6 @@ int hook_view(::Ctx* c, uint64_t, void*) {
 }
 
 int hook_proj(::Ctx* c, uint64_t, void*) {
-    if (c->x[20] == view_block0() && vr_photo::place(c->x[20])) {
-        guest::call(c, g.base + kCameraRebuild, c->x[20], 1, 1, 0, 0, (c->x[31] - 0x800) & ~uint64_t{15});
-        return 0;
-    }
     // Scripted cameras use the same primary view handover. Retain their authored position and add the tracked view before renderer copies.
     if (g.scripted && g.world && c->x[20] == view_block0() && xr::running()) {
         place_view(c, c->x[20], false);
@@ -341,7 +337,6 @@ void game_frame(::Ctx* c) {
     if (world && !vr_handset::active() && !vr_inventory::panel().active && settings::get_bool(settings::Key::VrAutoReading) &&
         ((follow && (input_flags & 0x08)) || g.selection_menu.load(std::memory_order_relaxed) ||
          !g.playing.load(std::memory_order_relaxed) || !play_camera_free() || locked)) world = false;
-    if (vr_inventory::photo_panel()) world = false;
     const bool swimming=vr_avatar::swimming();
     if(swimming!=g.swimming) {g.swimming=swimming;NXLOG_I(kTag,"Surf form: %s; native body %s",swimming?"on":"off",swimming?"visible":"first-person fade");}
     g.scripted = scene && !follow;
@@ -393,6 +388,8 @@ void status_text(char* buf, size_t n) {
 }
 
 }  // namespace
+
+bool vr_camera::follows_player() { return g.world && !g.scripted && g.first_person && g.playing.load(); }
 
 bool vr_camera::owns_projection(uint64_t camera) {
     return g.valid && g.eye_in_view.load(std::memory_order_relaxed) >= 0 && camera == view_block0();

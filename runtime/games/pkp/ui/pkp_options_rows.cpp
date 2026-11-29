@@ -390,7 +390,7 @@ constexpr Row kGameplay[] = {
 // Gameplay tab keeps room within its kDirtySlot (13) rows.
 constexpr Row kInventory[] = {
     key_row("VR Pocket Pokedex", "Grip at either hip and lift the phone. Release to float; grip its case to move it. Carry behind your back while holding grip to stow.", Key::VrPocketDex),
-    key_row("VR Back-Reach Bag", "Grip behind your back and bring the bag forward. Use its item slots or the camera beside it; reach back again to stow it.", settings::Key::VrBackpack),
+    key_row("VR Back-Reach Bag", "Grip behind your back and bring the bag forward. Grip its miniature camera to take it out, or use X during free play. The camera allows walking.", settings::Key::VrBackpack),
     key_row("Sort button in the bag and containers", "Click Hold to Sort in the bag and storage boxes to sort at once.", Key::InventorySort),
     key_row("Sort each time the bag opens", "Sorts the bag each time the bag or a container screen opens.", Key::InventoryAutosort),
     key_row("Storage box tabs", "Extra pages in storage boxes; L or R switches them. About the first 22 boxes (big boxes: 42) get every page. Off in Link Play.", Key::BoxTabs),

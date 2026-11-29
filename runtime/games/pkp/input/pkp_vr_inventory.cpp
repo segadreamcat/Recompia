@@ -2,9 +2,8 @@
 // A single back-reach bag. Its native item slots remain authoritative; the
 // camera is another choice beside them.
 #include "input/pkp_vr_inventory.h"
-#include "core/pkp_guest.h"
-#include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
+#include "render/pkp_vr_camera.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
@@ -20,17 +19,16 @@
 #include <cmath>
 namespace nxrt::games::pkp {
 namespace {
-enum class Mode { Closed, Drawing, Bag, CameraWait, Camera };
+enum class Mode { Closed, Drawing, Bag, CameraWait };
 struct State {
     Mode mode = Mode::Closed;
-    bool owned[2] = {}, grip[2] = {}, trigger = false, seen_menu = false;
+    bool owned[2] = {}, grip[2] = {}, camera_key_was = false, seen_menu = false, camera_shortcut = false;
     int hand = 0;
     bool tip_valid[2] = {}, grab_was[2] = {}, trigger_was[2] = {};
     spatial::Grabbable object;
     bool align_draw = false;
     spatial::Vec3 stow_front;
     spatial::Vec3 tip[2];
-    uint64_t base = 0;
     float forward_x = 0, forward_z = -1;
     uint64_t open_since = 0, since = 0, pulse_until = 0, buttons = 0, epoch = 0;
     vr_inventory::Panel panel;
@@ -44,7 +42,7 @@ void close() {
     if (g.mode != Mode::Closed)
         NXLOG_I("vr", "back bag: closed from mode %d", static_cast<int>(g.mode));
     g.mode = Mode::Closed;
-    vr_photo::end();
+    g.camera_shortcut = false;
     g.panel = {};
     g.object.clear();
     g.align_draw = false;
@@ -96,20 +94,27 @@ void game_frame(::Ctx*) {
         else if (!held)
             g.owned[h] = false;
         if (held && !g.grip[h] && behind[h]) {
-            if (g.mode == Mode::Closed && g_playing && !menu_has_selection()) {
+            if (g.mode == Mode::Closed && !vr_photo::active() && g_playing && !menu_has_selection()) {
                 g.mode = Mode::Drawing;
                 NXLOG_I("vr", "back bag: drawing from hand %d", h);
                 g.hand = h;
                 g.since = now;
                 xr::haptic(h, .18f, .03f);
-            } else if (h == g.hand && g.mode == Mode::Camera) {
-                press(hid::kBtnB, now);
-                close();
-                xr::haptic(h, .18f, .03f);
             }
         }
         g.grip[h] = held;
     }
+    g.camera_shortcut = g.mode == Mode::Closed && g_playing && vr_camera::follows_player() && !menu_has_selection() && !vr_handset::busy();
+    const bool camera_key = (xr::raw_buttons() & hid::btn(hid::kBtnX)) != 0;
+    if (camera_key && !g.camera_key_was && g.camera_shortcut) {
+        if (g.mode == Mode::Closed) {
+            if (vr_photo::active())
+                vr_photo::end();
+            else
+                vr_photo::begin(right.grip.valid ? 1 : 0);
+        }
+    }
+    g.camera_key_was = camera_key;
     const auto& holding = g.hand ? right : left;
     if (g.mode == Mode::Drawing) {
         if (!holding.grip.valid || now - g.since > 3000000000ull)
@@ -127,10 +132,7 @@ void game_frame(::Ctx*) {
             g.since = now;
             g.seen_menu = false;
             g.open_since = 0;
-            notices::post("vr-bag",
-                          "Bag: use the item slots. Point at the camera beside the "
-                          "bag and squeeze trigger for Photo Mode.",
-                          5);
+            notices::post("vr-bag", "Bag: use the item slots, or grip the red camera beside them. X also draws the camera.", 5);
         } else if (!g.grip[g.hand])
             close();
     }
@@ -163,6 +165,25 @@ void game_frame(::Ctx*) {
                     xr::haptic(owner, .18f, .03f);
                     return;
                 }
+            }
+        }
+        const auto& camera_pose = g.object.pose();
+        const auto camera_center =
+            camera_pose.origin + camera_pose.normal * .18f + camera_pose.up * .17f + camera_pose.right * (g.panel.width * .5f + .09f);
+        for (int h = 0; h < 2; ++h) {
+            if (h == g.object.hand())
+                continue;
+            const auto hv = xr::hand_view(h);
+            if (hv.grip.valid && fresh[h] && spatial::length(spatial::vec(hv.grip.pos) - camera_center) < .13f && g.open_since &&
+                now - g.open_since > 300000000ull) {
+                press(hid::kBtnB, now);
+                g.mode = Mode::CameraWait;
+                g.hand = h;
+                g.since = now;
+                g.panel = {};
+                xr::haptic(h, .25f, .04f);
+                NXLOG_I("vr", "back bag: physical camera grabbed with hand %d", h);
+                return;
             }
         }
         bool acquired[2] = {};
@@ -251,43 +272,15 @@ void game_frame(::Ctx*) {
     if (g.mode == Mode::CameraWait && now - g.since > 350000000ull && g_playing && !menu_has_selection()) {
         // Let the clean world replace the bag image before keeping it as the photo
         // backdrop.
-        if (!vr_photo::begin(g.hand)) {
-            close();
+        const int hand = g.hand;
+        close();
+        if (!vr_photo::begin(hand))
             notices::post("vr-camera", "Bring the camera hand forward and try again.", 3);
-            return;
-        }
-        press(hid::kBtnMinus, now);
-        g.mode = Mode::Camera;
-        NXLOG_I("vr", "back bag: opening held photo camera");
-        notices::post("vr-camera","Camera: move your hand to aim. Either trigger takes a photo; B puts it away.",5);
-        g.since = now;
-        g.seen_menu = false;
     }
     if (g.mode == Mode::CameraWait && now - g.since > 2000000000ull)
         close();
-    if (g.mode == Mode::Camera) {
-        const uint64_t manager = guest::deref(g.base + layout::kCameraManager);
-        const bool photo =
-            guest::ok(manager, layout::kActiveCameraIndex + 1) && guest::rd<int8_t>(manager + layout::kActiveCameraIndex) == 3;
-        if (photo)
-            g.seen_menu = true;
-        else if ((g.seen_menu && now - g.since > 500000000ull) || (!g.seen_menu && now - g.since > 2000000000ull)) {
-            close();
-            return;
-        }
-        const auto& other = g.hand ? left : right;
-        const bool trigger = other.trigger > .6f || holding.trigger > .6f;
-        if (trigger && !g.trigger && now - g.since > 500000000ull) {
-            press(hid::kBtnA, now);
-            vr_photo::capture();
-            xr::haptic(g.hand, .28f, .035f);
-            NXLOG_I("vr", "held photo camera: shutter pressed");
-        }
-        g.trigger = trigger;
-    }
 }
 void install(const FeatureInstall& in) {
-    g.base = in.base;
     (void)vr_tool_mesh::backpack();
     (void)vr_tool_mesh::backpack_flap();
 }
@@ -306,10 +299,11 @@ void vr_inventory::fingertip(int hand, const float point[3], bool valid) {
         g.tip[hand] = spatial::vec(point);
 }
 bool vr_inventory::busy() { return g.mode != Mode::Closed; }
-bool vr_inventory::hide_models() { return g.mode == Mode::CameraWait || g.mode == Mode::Camera; }
-bool vr_inventory::photo_panel() { return g.mode == Mode::Camera; }
+bool vr_inventory::hide_models() { return g.mode == Mode::CameraWait; }
 vr_inventory::Panel vr_inventory::panel() { return g.panel; }
 void vr_inventory::merge_input(uint64_t& buttons, uint64_t& capture) {
+    if (g.camera_shortcut || vr_photo::active())
+        capture |= hid::btn(hid::kBtnX);
     for (int h = 0; h < 2; ++h)
         if (captured(h))
             capture |= hid::btn(h ? hid::kBtnR : hid::kBtnL);

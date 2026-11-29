@@ -27,6 +27,8 @@ struct SpatialState {
     SpatialScene pending;
     SpatialScene pairs[State::kStages];
     Slot slots[State::kStages * 2];
+    gfx::Image external;
+    bool external_ready=false;
     gfx::Device *dev = nullptr;
     VkShaderModule vs = VK_NULL_HANDLE, fs = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -148,33 +150,27 @@ std::array<float, 3> local(const float q[4], const float p[3]) {
 } // namespace
 void set_spatial_scene(const SpatialScene &scene) {
     std::lock_guard<std::mutex> lock(g.mutex);
+    g.pending.external_picture=scene.external_picture;
     g.pending.count = std::min(scene.count, SpatialScene::kMaxVertices) / 3 * 3;
     std::copy_n(scene.vertices, g.pending.count, g.pending.vertices);
     std::copy_n(scene.picture_rect, 8, g.pending.picture_rect);
 }
 namespace detail {
 constexpr int32_t kPicture = 1536;   // side of one band of the live picture image (the whole 2D layer stays readable)
-void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, StageImage &target, const Tag &tag, const VkImage *background, const VkRect2D *excluded, bool flip_y, bool transparent) {
+void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, StageImage &target, const Tag &tag, const VkImage *background, const VkRect2D *excluded, bool flip_y) {
     if (!tag.world)
         return;
     if (eye == 0) {
         std::lock_guard<std::mutex> lock(g.mutex);
         auto &pair=g.pairs[slot];
+        pair.external_picture=g.pending.external_picture;
         pair.count=g.pending.count;
         std::copy_n(g.pending.vertices,pair.count,pair.vertices);
         std::copy_n(g.pending.picture_rect,8,pair.picture_rect);
     }
     const SpatialScene &scene = g.pairs[slot];
-    if (!scene.count || !init(device, target.format)) {
-        if(transparent) {
-            barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
-            const VkClearColorValue clear{{0,0,0,0}};
-            const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
-            vkCmdClearColorImage(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&clear,1,&range);
-            barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
-        }
+    if (!scene.count || !init(device, target.format))
         return;
-    }
     const int index = slot * 2 + eye;
     Slot &out = g.slots[index];
     const VkDevice d = device.device();
@@ -228,7 +224,9 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
     }
     VkOffset3D a{}, b{};
-    if (from_target(scene.picture_rect, a, b)) band(0, target.image, a, b);
+    if(scene.external_picture && g.external_ready)
+        band(0,g.external.image,{0,0,0},{static_cast<int32_t>(g.external.extent.width),static_cast<int32_t>(g.external.extent.height),1});
+    else if (from_target(scene.picture_rect, a, b)) band(0, target.image, a, b);
     // Picture 2 and its background: with no captured background both bands hold the same pixels, so nothing of it is drawn.
     if (from_target(scene.picture_rect + 4, a, b)) {
         {   // how often the floating 2D layer had the world behind it to compare with (else it draws nothing), every 10 s
@@ -270,13 +268,6 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
         bl.srcOffsets[0]={0,flip_y?h:0,0};bl.srcOffsets[1]={w,flip_y?0:h,1};
         bl.dstOffsets[0]={e.offset.x,e.offset.y,0};bl.dstOffsets[1]={e.offset.x+w,e.offset.y+h,1};
         vkCmdBlitImage(cb,background[r],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&bl,VK_FILTER_NEAREST);
-        barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
-    }
-    if (transparent) {
-        barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
-        const VkClearColorValue clear{{0,0,0,0}};
-        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
-        vkCmdClearColorImage(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&clear,1,&range);
         barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
     }
     // Opaque triangles use the pass's depth buffer. Stream directly into the persistent upload buffer.
@@ -353,10 +344,58 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
     barrier(cb, target.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
 }
+const gfx::Image* spatial_capture_picture(gfx::Device& device, VkCommandBuffer cb, VkImage source, VkFormat format, uint32_t source_w,
+                                          uint32_t source_h, const int32_t crop[4], bool flip_y, const VkImage* backgrounds,
+                                          const VkRect2D* regions) {
+    if (!g.external) {
+        gfx::ImageDesc desc;
+        desc.width = 1920;
+        desc.height = 1080;
+        desc.format = VK_FORMAT_R8G8B8A8_SRGB;
+        desc.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        desc.name = "XR auxiliary camera picture";
+        if (device.create_image(desc, &g.external) != VK_SUCCESS)
+            return nullptr;
+        g.dev = &device;
+    }
+    const int32_t x = crop && crop[2] > 0 ? crop[0] : 0, y = crop && crop[3] > 0 ? crop[1] : 0;
+    const int32_t w = crop && crop[2] > 0 ? crop[2] : source_w, h = crop && crop[3] > 0 ? crop[3] : source_h;
+    VkImage input = source;
+    int32_t ox = x, oy = y;
+    // A whole-frame UI background is the clean scene before native HUD drawing.
+    const bool clean = backgrounds && regions && backgrounds[1] && regions[1].offset.x <= x && regions[1].offset.y <= y &&
+                       regions[1].offset.x + static_cast<int32_t>(regions[1].extent.width) >= x + w &&
+                       regions[1].offset.y + static_cast<int32_t>(regions[1].extent.height) >= y + h;
+    if (clean) {
+        input = backgrounds[1];
+        ox -= regions[1].offset.x;
+        oy -= regions[1].offset.y;
+    } else
+        barrier(cb, input, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
+                VK_ACCESS_TRANSFER_READ_BIT);
+    barrier(cb, g.external.image, g.external_ready ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, g.external_ready ? VK_ACCESS_TRANSFER_READ_BIT : 0, VK_ACCESS_TRANSFER_WRITE_BIT);
+    VkImageBlit blit{};
+    blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    blit.srcOffsets[0] = {ox, flip_y ? oy + h : oy, 0};
+    blit.srcOffsets[1] = {ox + w, flip_y ? oy : oy + h, 1};
+    blit.dstOffsets[1] = {1920, 1080, 1};
+    vkCmdBlitImage(cb, input, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g.external.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                   VK_FILTER_LINEAR);
+    barrier(cb, g.external.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_ACCESS_TRANSFER_READ_BIT);
+    if (!clean)
+        barrier(cb, input, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
+                VK_ACCESS_SHADER_READ_BIT);
+    g.external_ready = true;
+    return &g.external;
+}
 void spatial_shutdown() {
     if (!g.dev)
         return;
     VkDevice d = g.dev->device();
+    if(g.external)g.dev->destroy_image(g.external);
+    g.external_ready=false;
     for (auto &slot : g.slots) {
         if (slot.depth) g.dev->destroy_image(slot.depth);
         if (slot.vertices)

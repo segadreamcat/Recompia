@@ -4,6 +4,7 @@
 #include "render/pkp_vr_handset.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_vr_inventory.h"
+#include "render/pkp_vr_photo.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
@@ -92,7 +93,7 @@ void game_frame(::Ctx*) {
             g.owned[h] = false;
         if (held && !g.grip[h] && pocket[h]) {
             if (g.mode == Mode::Closed && g_playing && !menu_has_selection() && !vr_inventory::panel().active &&
-                !vr_inventory::photo_panel()) {
+                !vr_photo::active()) {
                 g.mode = Mode::Drawing;
                 g.hand = h;
                 g.since = now;
