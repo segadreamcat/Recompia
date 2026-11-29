@@ -5,6 +5,7 @@
 #include "core/pkp_player_pose.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_play.h"
+#include "input/pkp_vr_feeding.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/audio_capture.h"
 #include "nxrt/input_source.h"
@@ -61,7 +62,9 @@ struct SpeechGate {
     }
 };
 struct State {
-    bool open = false, held = false, armed = false, notified = false;
+    bool open = false, held = false, armed = false, notified = false, usable = false;
+    float rms = 0, threshold = .0032f;
+    uint64_t diagnostic = 0;
     uint64_t base = 0;
     uint64_t checked = 0, last_data = 0, last_noise = 0, start = 0, cooldown = 0;
     float floor = .003f, previous = 0;
@@ -121,8 +124,9 @@ void game_frame(::Ctx*) {
     }
     // A native collection action may temporarily leave the free-play input context. Keep its Y hold continuous.
     // Resting an idle hand beside the hip/back is an attack guard, not an active inventory interaction.
-    const bool usable = (g_playing || (g.held && play_follow_live())) && !vr_handset::busy() && !vr_inventory::busy() && !vr_photo::active() &&
-                        !menu_has_selection() && !vr_avatar::swimming();
+    const bool usable = (g_playing || (g.held && play_follow_live())) && !vr_handset::busy() && !vr_inventory::busy() &&
+                        !vr_photo::active() && !menu_has_selection() && !vr_avatar::swimming() && !vr_feeding::captured(0);
+    g.usable = usable;
     if (!usable) {
         audio_capture::clear();
         g.held = false;
@@ -166,6 +170,8 @@ void game_frame(::Ctx*) {
         }
         const float sensitivity = static_cast<float>(settings::get_double(settings::Key::VrBreathSensitivity));
         const float threshold = std::max(.0032f, g.floor * 2.4f) / sensitivity;
+        g.rms = rms;
+        g.threshold = threshold;
         const bool speech = g.speech.update(block, count, rms > threshold);
         if (speech) {
             if (g.held)
@@ -208,6 +214,11 @@ void game_frame(::Ctx*) {
             NXLOG_I("vr", "breath gesture: inhale held");
         }
     }
+    if (now - g.diagnostic > 10000000000ull) {
+        g.diagnostic = now;
+        NXLOG_I("vr", "breath mic: level %.2fx, floor %.5f, armed %d, speech veto %d, held %d", g.rms / std::max(g.threshold, .00001f),
+                g.floor, g.armed, g.speech.veto_samples != 0, g.held);
+    }
     if (now - g.last_data > 2000000000ull) {
         stop();
         g.checked = now;
@@ -227,6 +238,20 @@ void remove() {
     g_playing = false;
 }
 } // namespace
+vr_breath::Status vr_breath::status() {
+    const bool speech = g.speech.veto_samples != 0;
+    const char* label = !settings::get_bool(settings::Key::VrBreathInhale) ? "MIC OFF"
+                        : !g.open                                          ? "MIC NOT CONNECTED"
+                        : !g.usable                                        ? "MIC PAUSED - MENU"
+                        : g.calibration_samples < 6400                     ? "MIC CALIBRATING"
+                        : qpc::now_ns() - g.last_data > 500000000ull       ? "NO MIC AUDIO"
+                        : speech                                           ? "SPEECH BLOCKS INHALE"
+                        : g.held                                           ? "INHALING"
+                        : g.rms > g.threshold                              ? "BREATH DETECTING"
+                        : g.armed                                          ? "MIC READY"
+                                                                           : "PAUSE THEN INHALE";
+    return {label, std::clamp(g.rms / std::max(g.threshold, .00001f), 0.f, 2.f), speech, g.held};
+}
 uint64_t vr_breath::buttons() { return g.held ? hid::btn(hid::kBtnY) : 0; }
 const Feature kVrBreathFeature = {.name = "vr_breath", .install = &install, .remove = &remove, .frame = &frame, .game_frame = &game_frame};
 } // namespace nxrt::games::pkp

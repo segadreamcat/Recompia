@@ -24,28 +24,30 @@
 #include "test/pkp_movie_test.h"
 #include "test/pkp_taa_probe.h"
 #endif
-#include "ui/pkp_options.h"
-#include "input/pkp_play.h"
 #include "core/pkp_play_time.h"
-#include "render/pkp_quality.h"
 #include "core/pkp_pokemon_cap.h"
 #include "core/pkp_save_uuid.h"
-#include "ui/pkp_save_now.h"
+#include "core/pkp_vr_unlock.h"
+#include "input/pkp_play.h"
+#include "input/pkp_vr_breath.h"
+#include "input/pkp_vr_controls.h"
+#include "input/pkp_vr_feeding.h"
+#include "input/pkp_vr_inventory.h"
+#include "render/pkp_quality.h"
 #include "render/pkp_shoulder_camera.h"
-#include "render/pkp_vr_camera.h"
-#include "render/pkp_vr_photo.h"
-#include "render/pkp_vr_obstruction.h"
+#include "render/pkp_taa.h"
 #include "render/pkp_vr_avatar.h"
+#include "render/pkp_vr_camera.h"
+#include "render/pkp_vr_feedback.h"
 #include "render/pkp_vr_hands.h"
 #include "render/pkp_vr_handset.h"
-#include "input/pkp_vr_inventory.h"
-#include "input/pkp_vr_breath.h"
+#include "render/pkp_vr_obstruction.h"
 #include "render/pkp_vr_petting.h"
-#include "core/pkp_vr_unlock.h"
-#include "input/pkp_vr_controls.h"
-#include "ui/pkp_sort.h"
+#include "render/pkp_vr_photo.h"
 #include "ui/pkp_box_tabs.h"
-#include "render/pkp_taa.h"
+#include "ui/pkp_options.h"
+#include "ui/pkp_save_now.h"
+#include "ui/pkp_sort.h"
 #include "ui/pkp_title.h"
 
 #include <algorithm>
@@ -106,24 +108,54 @@ constexpr Entry port(const Feature* f) { return {f, {settings::Key::Count, setti
 
 using enum settings::Key;
 constexpr Entry kEntries[] = {
-    port(&kSaveUuidFeature), port(&kLinkplayFeature), port(&kJournalFeature), port(&kCoopFeature),
+    port(&kSaveUuidFeature),
+    port(&kLinkplayFeature),
+    port(&kJournalFeature),
+    port(&kCoopFeature),
 #if NXRT_TESTTOOLS
     port(&kCoopProbeFeature),
 #endif
-    port(&kLinkTripsFeature), port(&kLinkDigSpotsFeature), port(&kModsFeature), port(&kPlayFeature), port(&kKbmFeature),
+    port(&kLinkTripsFeature),
+    port(&kLinkDigSpotsFeature),
+    port(&kModsFeature),
+    port(&kPlayFeature),
+    port(&kKbmFeature),
 #if NXRT_TESTTOOLS
     port(&kMovieTestFeature),
 #endif
-    port(&kMenuFeature), port(&kCrossGuideFeature), port(&kLoadingBackdropFeature), port(&kQualityFeature),
+    port(&kMenuFeature),
+    port(&kCrossGuideFeature),
+    port(&kLoadingBackdropFeature),
+    port(&kQualityFeature),
     port(&kTaaFeature),
 #if NXRT_TESTTOOLS
     port(&kTaaProbeFeature),
 #endif
     port(&kShoulderCameraFeature),
-    port(&kVrControlsFeature), port(&kVrAvatarFeature), port(&kVrCameraFeature), port(&kVrObstructionFeature), port(&kVrHandsetFeature), port(&kVrInventoryFeature), port(&kVrPhotoFeature), port(&kVrBreathFeature), port(&kVrHandsFeature), port(&kVrPettingFeature), port(&kVrUnlockFeature),   // PokopiaVR: after the shoulder camera, so the headset's view is the one in the block
-    mod(&kJumpFeature, JumpMomentum), mod(&kAimFeature, CameraAim), port(&kAimDebugFeature), mod(&kTitleFeature, TitleQuit), mod(&kSortFeature, InventorySort),
-    mod(&kBoxTabsFeature, BoxTabs),   // shares Sort's screen frame; both hooks let the game frame run
-    mod(&kCraftFeature, CraftSearch), mod(&kItemEditFeature, ItemEditor), mod(&kPokemonCapFeature, PokemonCap), mod(&kSaveNowFeature, SaveNow),
+    port(&kVrControlsFeature),
+    port(&kVrAvatarFeature),
+    port(&kVrCameraFeature),
+    port(&kVrObstructionFeature),
+    port(&kVrHandsetFeature),
+    port(&kVrInventoryFeature),
+    port(&kVrPhotoFeature),
+    port(&kVrBreathFeature),
+    port(&kVrFeedbackFeature),
+    port(&kVrFeedingFeature),
+    port(&kVrPettingFeature),
+    port(&kVrHandsFeature),
+    port(
+        &kVrUnlockFeature), // VR view follows the shoulder camera; devices/feeding reserve input before hand gestures and the spatial draw.
+    mod(&kJumpFeature, JumpMomentum),
+    mod(&kAimFeature, CameraAim),
+    port(&kAimDebugFeature),
+    mod(&kTitleFeature, TitleQuit),
+    mod(&kSortFeature, InventorySort),
+    mod(&kBoxTabsFeature, BoxTabs), // shares Sort's screen frame; both hooks let the game frame run
+    mod(&kCraftFeature, CraftSearch),
+    mod(&kItemEditFeature, ItemEditor),
+    mod(&kPokemonCapFeature, PokemonCap),
+    mod(&kSaveNowFeature, SaveNow),
     port(&key_guide::kKeyGuideFeature),
     port(&kOptionsFeature),
     port(&kPlayTimeFeature),

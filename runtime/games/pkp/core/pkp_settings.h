@@ -53,6 +53,16 @@ enum class Key : uint8_t {
     VrFloatingHud,
     VrWhipCast,
     VrHudScale,
+    VrTargetMarker,
+    VrMicStatus,
+    VrExpressiveHands,
+    VrCustomGrips,
+    VrGripToggle,
+    VrPetReactions,
+    VrHandFeeding,
+    VrEyeHeight,
+    VrHapticStrength,
+
     // the menu pointer (pkp_menu.cpp) and the prompt icons (pkp_kbm.cpp)
     MenuMouse,
     MenuLog,
@@ -70,7 +80,8 @@ enum class Key : uint8_t {
     GameTaa,
     // gameplay and menus
     LinkInteractEverywhere,
-    // seamless co-op (pkp_coop.cpp): set by the launcher for one launch, no row in the game's Settings (it cannot change while the game runs)
+    // seamless co-op (pkp_coop.cpp): set by the launcher for one launch, no row in the game's Settings (it cannot change while the game
+    // runs)
     Coop,
     CoopRole,
     CoopGroup,

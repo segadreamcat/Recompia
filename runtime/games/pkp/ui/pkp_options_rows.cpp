@@ -336,9 +336,21 @@ const Row kMouse[] = {
 };
 
 const Row kVr[] = {
+    key_row("VR Target Marker", "Show the exact native block target and a brief move-start marker in VR.", settings::Key::VrTargetMarker),
+    key_row("VR Mic Status", "Show local microphone readiness and speech blocking on the wrist.", settings::Key::VrMicStatus),
+    key_row("VR Expressive Hands", "Smooth articulated finger curls and contextual device grips in VR.", settings::Key::VrExpressiveHands),
+    key_row("VR Saved Device Holds", "Use saved controller-relative bag, Pokedex and camera hold calibration.", settings::Key::VrCustomGrips),
+    key_row("VR Click Grip Tools", "Click grip to toggle tools; off requires holding grip to keep a tool transformed.", settings::Key::VrGripToggle),
+    key_row("VR Petting Reactions", "Different head-scratch and body-stroke feedback with a small contact heart.", settings::Key::VrPetReactions),
+    key_row("VR Hand Feeding", "Palm up and hold left trigger to prepare bag food. Reach to a creature and click grip to feed one through the native command.", settings::Key::VrHandFeeding),
+    key_row("VR Eye Height", "First-person eye height above the character in blocks, before tracked head movement.", settings::Key::VrEyeHeight, .05, "%.2f"),
+    key_row("VR Contact Strength", "Strength of optional creature-contact and move feedback.", settings::Key::VrHapticStrength, .05, "%.2f"),
+
     key_row("VR Petting Rumble", "Gentle feedback while moving a tracked hand against a nearby creature. Does not change its friendship or start dialogue.", settings::Key::VrPetting),
     key_row("VR Tracked Arms", "Purple hands follow controller grip poses; arms connect to estimated shoulders in first person.", settings::Key::VrHands),
-    key_row("VR Wrist Display", "Selected move on the left wrist. Bring the right hand close, hold its trigger and swipe sideways to change moves.", settings::Key::VrWrist),
+};
+const Row kVrMore[] = {
+    key_row("VR Wrist Display", "Selected move on the left wrist. Place the right index fingertip on the face and slide it to change moves.", settings::Key::VrWrist),
     key_row("VR Physical Moves", "Look at the target block. Click grip to toggle that hand's tool. It stays enabled at your back or pocket; click off before grabbing devices. Swing Cut/Leafage, punch Rock Smash, or circle both hands for Rototiller. Trigger still works.", settings::Key::VrWhipCast),
     key_row("VR HUD Size", "In-world HUD size about the centre of the view. 55% brings edge widgets into both eyes. Menus keep their normal size.", settings::Key::VrHudScale, .05, "%.0f%%", 100),
     key_row("VR Sharpness", "Sharpens the actual headset eye images. Start at 65%; lower it if edges shimmer. Does not change render resolution.", settings::Key::VrSharpness, .05, "%.0f%%", 100, "Off"),
@@ -390,7 +402,7 @@ constexpr Row kGameplay[] = {
 // The inventory mods (bag, storage boxes), gameplay() rows like kGameplay's and labelled as in the launcher, in a tab of their own so the
 // Gameplay tab keeps room within its kDirtySlot (13) rows.
 constexpr Row kInventory[] = {
-    key_row("VR Pocket Pokedex", "Grip at either hip and lift the phone. Release to float; grip its case to move it. Carry behind your back while holding grip to stow.", Key::VrPocketDex),
+    key_row("VR Pocket Pokedex", "Grip at either hip and lift the phone. Touch VR above its screen for VR settings; F10 is recovery access. Release to float, regrip the case to move it, and carry behind your back to stow.", Key::VrPocketDex),
     key_row("VR Back-Reach Bag", "Grip behind your back and bring the bag forward. Grip its miniature camera to take it out, or use X during free play. The camera uses native Photo Mode, which pauses walking.", settings::Key::VrBackpack),
     key_row("Sort button in the bag and containers", "Click Hold to Sort in the bag and storage boxes to sort at once.", Key::InventorySort),
     key_row("Sort each time the bag opens", "Sorts the bag each time the bag or a container screen opens.", Key::InventoryAutosort),
@@ -402,10 +414,10 @@ constexpr Row kInventory[] = {
 
 }  // namespace
 
-constinit const RowList kVrRows = rows_of(kVr), kSoundRows = rows_of(kSound), kDisplayRows = rows_of(kDisplay), kPerformanceRows = rows_of(kPerformance),
-                        kGraphicsRows = rows_of(kGraphics), kPictureRows = rows_of(kPicture), kMouseRows = rows_of(kMouse),
-                        kControllerRows = rows_of(kController), kGameplayRows = rows_of(kGameplay),
-                        kInventoryRows = rows_of(kInventory);
+constinit const RowList kVrRows = rows_of(kVr), kVrMoreRows = rows_of(kVrMore), kSoundRows = rows_of(kSound),
+                        kDisplayRows = rows_of(kDisplay), kPerformanceRows = rows_of(kPerformance), kGraphicsRows = rows_of(kGraphics),
+                        kPictureRows = rows_of(kPicture), kMouseRows = rows_of(kMouse), kControllerRows = rows_of(kController),
+                        kGameplayRows = rows_of(kGameplay), kInventoryRows = rows_of(kInventory);
 
 void refresh_audio_devices() {
     g_devices.clear();

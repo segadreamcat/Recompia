@@ -183,7 +183,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         float point[3];
         if (!guest::read(pos, point, sizeof point)) return 0;
         for (float value : point) if (!std::isfinite(value)) return 0;
-        V3 first_eye{point[0],point[1]+xr::head_height(),point[2]};
+        V3 first_eye{point[0], point[1] + static_cast<float>(settings::get_double(settings::Key::VrEyeHeight)) * 100.f, point[2]};
         float body_heading=0;
         const bool riding = first && vr_avatar::swimming(&body_heading);
         if(riding) {

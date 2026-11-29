@@ -5,11 +5,19 @@
 #include <cmath>
 namespace nxrt::games::pkp::vr_rototiller {
 void draw(xr::SpatialScene& scene, spatial::Vec3 origin, spatial::Vec3 side, spatial::Vec3 fingers, spatial::Vec3 palm, int hand,
-          float grow) {
+          float grow, float curl) {
     using namespace spatial;
     MeshWriter writer(scene);
     const float scale = grow * 1.5f;
-    auto at = [&](const float* p) { return origin + (side * p[0] + fingers * p[1] + palm * p[2]) * scale; };
+    auto at = [&](const float* p) {
+        float y = p[1], z = p[2];
+        if (y > .35f) {
+            const float a = curl * .22f * std::clamp((y - .35f) / .35f, 0.f, 1.f), c = std::cos(a), sn = std::sin(a), d = y - .35f;
+            y = .35f + d * c - z * sn;
+            z = d * sn + z * c;
+        }
+        return origin + (side * p[0] + fingers * y + palm * z) * scale;
+    };
     const auto mesh = vr_tool_mesh::rototiller(hand);
     for (size_t i = 0; i + 2 < mesh.size(); i += 3)
         writer.triangle(at(mesh[i].point), at(mesh[i + 1].point), at(mesh[i + 2].point), vec(mesh[i].color));

@@ -4,6 +4,12 @@
 namespace nxrt::games::pkp {
 extern const Feature kVrBreathFeature;
 namespace vr_breath {
+struct Status {
+    const char* label;
+    float level;
+    bool speech, held;
+};
+Status status();
 uint64_t buttons();
 }
 } // namespace nxrt::games::pkp

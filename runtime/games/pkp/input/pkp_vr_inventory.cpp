@@ -3,16 +3,17 @@
 // camera is another choice beside them.
 #include "input/pkp_vr_inventory.h"
 #include "core/pkp_settings.h"
-#include "render/pkp_vr_camera.h"
+#include "input/pkp_vr_device_pose.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
 #include "nxrt/qpc.h"
 #include "nxrt/spatial_grab.h"
 #include "nxrt/xr.h"
+#include "render/pkp_vr_camera.h"
+#include "render/pkp_vr_hands.h"
 #include "render/pkp_vr_handset.h"
 #include "render/pkp_vr_photo.h"
-#include "render/pkp_vr_hands.h"
 #include "render/pkp_vr_tool_mesh.h"
 #include "ui/pkp_menu.h"
 #include <algorithm>
@@ -128,7 +129,10 @@ void game_frame(::Ctx*) {
             const spatial::Vec3 normal{-fx, 0, -fz};
             const spatial::RigidPose pose{
                 spatial::vec(holding.grip.pos) + spatial::Vec3{0, .02f, 0} - normal * .08f, {-fz, 0, fx}, {0, 1, 0}, normal};
-            g.object.hold(g.hand, spatial::vec(holding.grip.pos), holding.grip.quat, pose);
+            g.object.hold(
+                g.hand, spatial::vec(holding.grip.pos), holding.grip.quat,
+                vr_device_pose::initial(vr_device_pose::Device::Bag, g.hand, spatial::vec(holding.grip.pos), holding.grip.quat, pose));
+            g.align_draw = !vr_device_pose::available(vr_device_pose::Device::Bag, g.hand);
             g.stow_front = spatial::vec(holding.grip.pos) - spatial::vec(head.center);
             NXLOG_I("vr", "back bag: opening native inventory");
             g.since = now;
@@ -140,6 +144,7 @@ void game_frame(::Ctx*) {
     }
     g.panel = {};
     if (g.mode == Mode::Bag && g.object.valid()) {
+        vr_device_pose::prepare(vr_device_pose::Device::Bag, g.object);
         int owner = g.object.hand();
         if (owner >= 0) {
             const auto hv = xr::hand_view(owner);
@@ -191,7 +196,7 @@ void game_frame(::Ctx*) {
         bool acquired[2] = {};
         for (int h = 0; h < 2; ++h) {
             const auto hv = xr::hand_view(h);
-            if (!fresh[h] || !hv.grip.valid || h == g.object.hand())
+            if (!vr_device_pose::can_grab(vr_device_pose::Device::Bag) || !fresh[h] || !hv.grip.valid || h == g.object.hand())
                 continue;
             const auto d = g.object.pose().local(spatial::vec(hv.grip.pos));
             // Keep the front item opening free for an equip grip; its back and the
@@ -201,6 +206,7 @@ void game_frame(::Ctx*) {
             if (!frame)
                 continue;
             g.object.hold(h, spatial::vec(hv.grip.pos), hv.grip.quat, g.object.pose());
+            vr_device_pose::grabbed(vr_device_pose::Device::Bag, h, g.object);
             g.hand = h;
             g.stow_front = spatial::vec(hv.grip.pos) - spatial::vec(head.center);
             acquired[h] = true;

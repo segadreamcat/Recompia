@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: add touch settings on the Pokédex, saved device holds, block target feedback, wrist microphone status, articulated hands and claws, differentiated petting and native hand feeding. Update: runtime only; existing shaders are retained.
+
 - VR: keep close trees and scenery visible in first person by bypassing native camera-distance fading before CPU material selection; restore native values before simulation and outside first person.
 
 - VR: aim first-person moves with head look, smooth Leafage waves and disable camera obstruction cutouts throughout ability animations.

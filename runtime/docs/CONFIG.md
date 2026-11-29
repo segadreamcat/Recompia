@@ -432,6 +432,15 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_floating_hud` | `1` | `1` `0` | `NXRT_PKP_VR_FLOATING_HUD` | In VR, conversations, menus, prompts and talk bubbles float in the world on a sheet in front of you that stays put while you look around, instead of being painted on your eyes. |
 | `pkp` | `vr_whip_cast` | `1` | `1` `0` | `NXRT_PKP_VR_WHIP_CAST` | Physical move gestures: grip to morph, then swing Cut/Leafage, punch Rock Smash or circle both arms for Rototiller. The trigger still works. |
 | `pkp` | `vr_hud_scale` | `1` | `0.35` to `1` (clamped into it) | `NXRT_PKP_VR_HUD_SCALE` | HUD size inside VR eye images; 0.55 keeps edge widgets in the binocular visible area, 1 keeps the native layout. |
+| `pkp` | `vr_target_marker` | `1` | `1` `0` | `NXRT_PKP_VR_TARGET_MARKER` | Show the exact native block target and a brief move-start marker in VR. |
+| `pkp` | `vr_mic_status` | `1` | `1` `0` | `NXRT_PKP_VR_MIC_STATUS` | Show local microphone readiness and speech blocking on the wrist. |
+| `pkp` | `vr_expressive_hands` | `1` | `1` `0` | `NXRT_PKP_VR_EXPRESSIVE_HANDS` | Smooth articulated finger curls and contextual device grips in VR. |
+| `pkp` | `vr_custom_grips` | `1` | `1` `0` | `NXRT_PKP_VR_CUSTOM_GRIPS` | Use saved controller-relative bag, Pokedex and camera hold calibration. |
+| `pkp` | `vr_grip_toggle` | `1` | `1` `0` | `NXRT_PKP_VR_GRIP_TOGGLE` | Click grip to toggle tools; off requires holding grip to keep a tool transformed. |
+| `pkp` | `vr_pet_reactions` | `1` | `1` `0` | `NXRT_PKP_VR_PET_REACTIONS` | Different head-scratch and body-stroke feedback with a small contact heart. |
+| `pkp` | `vr_hand_feeding` | `1` | `1` `0` | `NXRT_PKP_VR_HAND_FEEDING` | Palm up and hold left trigger to prepare bag food. Reach to a creature and click grip to feed one through the native command. |
+| `pkp` | `vr_eye_height` | `1.2` | `0.6` to `2.2` (clamped into it) | `NXRT_PKP_VR_EYE_HEIGHT` | First-person eye height above the character in blocks, before tracked head movement. |
+| `pkp` | `vr_haptic_strength` | `1` | `0` to `2` (clamped into it) | `NXRT_PKP_VR_HAPTIC_STRENGTH` | Strength of optional creature-contact and move feedback. |
 | `pkp` | `menu_mouse` | `1` | `1` `0` | `NXRT_PKP_MENU_MOUSE` | The mouse pointer in the game's menus. Next start. |
 | `pkp` | `menu_log` | `1` | a whole number | `NXRT_PKP_MENU_LOG` | Menu logging: 0 off, 1 what the pointer does (and the sort's and search's lists), 2 more detail, 3 the layout chain once a second. Next start. |
 | `pkp` | `menu_in_game` | `1` | `1` `0` | `NXRT_PKP_MENU_IN_GAME` | The mouse pointer also works in menus opened during play. Next start. |

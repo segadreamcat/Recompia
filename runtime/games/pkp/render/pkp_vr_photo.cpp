@@ -4,6 +4,7 @@
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
+#include "input/pkp_vr_device_pose.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
@@ -22,7 +23,7 @@ struct State {
     bool stowing = false, closing = false;
     uint64_t close_since = 0;
     RigidPose exposure;
-    bool active = false, ready = false, trigger_was[2] = {}, grip_was = false;
+    bool active = false, ready = false, trigger_was[2] = {}, grip_was = false, grab_was[2] = {};
     int hand = 1;
     Grabbable camera;
 } g;
@@ -60,7 +61,6 @@ void frame(::Ctx*) {
         return;
     }
     const auto head = xr::head_view();
-    const auto hv = xr::hand_view(g.hand);
     if (!xr::running() || !head.valid || head.reference_epoch != g.epoch || !settings::get_bool(settings::Key::VrFirstPerson) ||
         !settings::get_bool(settings::Key::VrBackpack) || vr_handset::busy() || vr_inventory::busy() || (g.ready && !native_photo())) {
         vr_photo::end(true);
@@ -73,18 +73,33 @@ void frame(::Ctx*) {
         notices::post("vr-camera", "Photo Mode could not open. Close the current menu and try X again.", 4);
         return;
     }
-    if (hv.grip.valid) {
-        if (now - g.since < 500000000ull)
-            g.camera.hold(g.hand, vec(hv.grip.pos), hv.grip.quat, initial(hv, head, g.hand));
-        g.camera.follow(vec(hv.grip.pos), hv.grip.quat);
-        auto d = vec(hv.grip.pos) - vec(head.center), forward = rotate(head.quat, {0, 0, -1});
+    vr_device_pose::prepare(vr_device_pose::Device::Camera, g.camera);
+    for (int h = 0; h < 2; ++h) {
+        const auto hand = xr::hand_view(h);
+        const bool grip = hand.squeeze > .6f;
+        const auto d = g.camera.pose().local(vec(hand.grip.pos));
+        if (hand.grip.valid && grip && !g.grab_was[h] && h != g.camera.hand() && vr_device_pose::can_grab(vr_device_pose::Device::Camera) &&
+            std::fabs(d.x) < .29f && std::fabs(d.y) < .17f && std::fabs(d.z) < .17f) {
+            g.camera.hold(h, vec(hand.grip.pos), hand.grip.quat, g.camera.pose());
+            g.hand = h;
+            vr_device_pose::grabbed(vr_device_pose::Device::Camera, h, g.camera);
+            xr::haptic(h, .15f, .025f);
+        }
+        g.grab_was[h] = grip;
+    }
+    const auto owner = xr::hand_view(g.hand);
+    if (owner.grip.valid && g.camera.hand() >= 0) {
+        g.camera.follow(vec(owner.grip.pos), owner.grip.quat);
+        auto d = vec(owner.grip.pos) - vec(head.center), forward = rotate(head.quat, {0, 0, -1});
         forward.y = 0;
-        const bool grip = hv.squeeze > .5f;
+        const bool grip = owner.squeeze > .5f;
         if (grip && !g.grip_was && dot(d, norm(forward)) < -.15f && d.y > -.9f && d.y < .3f && now - g.since > 600000000ull) {
             vr_photo::end();
             xr::haptic(g.hand, .18f, .03f);
             return;
         }
+        if (!grip && g.grip_was && now - g.since > 500000000ull)
+            g.camera.release();
         g.grip_was = grip;
     }
     for (int h = 0; h < 2; ++h) {
@@ -119,7 +134,9 @@ bool vr_photo::begin(int hand) {
     g.grip_was = hv.squeeze > .5f;
     for (int h = 0; h < 2; ++h)
         g.trigger_was[h] = xr::hand_view(h).trigger > .6f;
-    g.camera.hold(hand, vec(hv.grip.pos), hv.grip.quat, initial(hv, head, hand));
+    g.camera.hold(hand, vec(hv.grip.pos), hv.grip.quat,
+                  vr_device_pose::initial(vr_device_pose::Device::Camera, hand, vec(hv.grip.pos), hv.grip.quat, initial(hv, head, hand)));
+    g.grip_was = hv.squeeze > .5f;
     xr::set_picture_camera(true);
     if (!g.ready)
         press(hid::kBtnMinus);
@@ -162,7 +179,7 @@ void vr_photo::readback_recorded(uint32_t width, uint32_t height) {
     if (const uint64_t start = g.shot_ns.exchange(0))
         NXLOG_I("vr", "native camera: album capture recorded after %.1f ms", (qpc::now_ns() - start) * 1e-6);
 }
-int vr_photo::holding_hand() { return active() ? g.hand : -1; }
+int vr_photo::holding_hand() { return active() ? g.camera.hand() : -1; }
 bool vr_photo::view(xr::EyeView& eye) {
     if (!g.camera.valid())
         return false;

@@ -2,35 +2,42 @@
 // First-person view models and wrist interaction. Native character animation
 // and gameplay remain authoritative.
 #include "render/pkp_vr_hands.h"
-#include "render/pkp_vr_rototiller.h"
-#include "input/pkp_vr_rototiller.h"
-#include "render/pkp_vr_tool_mesh.h"
-#include "render/pkp_vr_glove_mesh.inc"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
-#include "input/pkp_play.h"
+#include "core/pkp_vr_values.h"
 #include "input/pkp_aim.h"
-#include "input/pkp_vr_inventory.h"
-#include "render/pkp_vr_handset.h"
-#include "render/pkp_vr_photo.h"
-#include "render/pkp_vr_backpack.h"
+#include "input/pkp_play.h"
 #include "input/pkp_vr_breath.h"
-#include "render/pkp_vr_camera.h"
-#include "render/pkp_vr_avatar.h"
+#include "input/pkp_vr_feeding.h"
+#include "input/pkp_vr_inventory.h"
+#include "input/pkp_vr_rototiller.h"
+#include "nxrt/config.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
-#include "nxrt/config.h"
-#include "nxrt/xr.h"
 #include "nxrt/spatial_math.h"
 #include "nxrt/ui_layer.h"
+#include "nxrt/xr.h"
+#include "render/pkp_vr_avatar.h"
+#include "render/pkp_vr_backpack.h"
+#include "render/pkp_vr_camera.h"
+#include "render/pkp_vr_feedback.h"
+#include "render/pkp_vr_glove_mesh.inc"
+#include "render/pkp_vr_hand_mesh.h"
+#include "render/pkp_vr_handset.h"
+#include "render/pkp_vr_petting.h"
+#include "render/pkp_vr_photo.h"
+#include "render/pkp_vr_rototiller.h"
+#include "render/pkp_vr_tool_mesh.h"
 #include "ui/pkp_menu.h"
+#include "ui/pkp_vr_menu.h"
+#include "ui/pkp_vr_status.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <cstring>
 #include <cstdio>
+#include <cstring>
 #include <string>
 namespace nxrt::games::pkp {
 namespace {
@@ -78,7 +85,7 @@ struct State {
     V punch_contact[2], punch_direction[2];
     xr::SpatialScene scene;
 } g;
-bool hand_captured(int hand) {return vr_inventory::captured(hand)||vr_handset::captured(hand);}
+bool hand_captured(int hand) { return vr_inventory::captured(hand) || vr_handset::captured(hand) || vr_feeding::captured(hand); }
 void triangle(V a, V b, V c, Color color, float picture = 0, V ua = {}, V ub = {}, V uc = {}) {
     auto &s = g.scene;
     if (s.count + 3 > xr::SpatialScene::kMaxVertices)
@@ -120,100 +127,26 @@ void ball(const xr::EyeView &pose, V center, V radius, Color color) {
 }
 // The character's purple, as the game draws it (sRGB 184, 134, 212), in the linear space the eye images are written in.
 constexpr Color kDitto{.479f, .238f, .658f};
-float vr_value(const char* key, double fallback, double lo, double hi) {
-    return static_cast<float>(std::clamp(nxrt::config_get_double("vr", key, fallback), lo, hi));
-}
-// [vr] hand_size: wrist to fingertip in metres. hand_roll: degrees the thumbs turn up from palm-down (a relaxed controller grip).
-// hand_pitch: degrees the fingers tip down from the pointing ray.
-float hand_size() { static const float v = vr_value("hand_size", 0.19, 0.08, 0.40); return v; }
-float hand_roll() { static const float v = vr_value("hand_roll", 45.0, -90.0, 90.0) * kPi / 180.f; return v; }
-float hand_pitch() { static const float v = vr_value("hand_pitch", -12.0, -60.0, 60.0) * kPi / 180.f; return v; }
 
-// Where a glove is: the aim pose orients it (fingers along the pointing ray), the grip pose places the palm on the handle.
-struct HandFrame {
-    bool valid = false;
-    int side = 0;
-    V origin;
-    float quat[4] = {0, 0, 0, 1};
-    float size = .19f, roll_c = 1, roll_s = 0, pitch_c = 1, pitch_s = 0;
-};
-HandFrame hand_frame(const xr::HandView &h, int side) {
-    HandFrame f;
-    if (!h.grip.valid) return f;
-    const xr::EyeView &orient = h.aim.valid ? h.aim : h.grip;
-    f.valid = true;
-    f.side = side;
-    f.size = hand_size();
-    std::copy(std::begin(orient.quat), std::end(orient.quat), f.quat);
-    const float roll = side ? -hand_roll() : hand_roll(), pitch = hand_pitch();
-    f.roll_c = std::cos(roll), f.roll_s = std::sin(roll), f.pitch_c = std::cos(pitch), f.pitch_s = std::sin(pitch);
-    f.origin = vec(h.grip.pos) + rotate(f.quat, V{0, .02f, .30f * f.size});
-    return f;
-}
-// A hand-local direction (fingers +Y, palm +Z) in the aim pose's frame: X -> -X, +Y -> -Z (forward), +Z -> -Y (palm down), then the roll
-// about the pointing ray and the pitch about the hand's side axis.
-V hand_dir(const HandFrame &f, V p) {
-    V a{-p.x, -p.z, -p.y};
-    a = {a.x * f.roll_c - a.y * f.roll_s, a.x * f.roll_s + a.y * f.roll_c, a.z};
-    a = {a.x, a.y * f.pitch_c - a.z * f.pitch_s, a.y * f.pitch_s + a.z * f.pitch_c};
-    return rotate(f.quat, a);
-}
-V hand_point(const HandFrame &f, V p) { return f.origin + hand_dir(f, p * f.size); }
-
-// A cartoon glove. The index finger closes with the trigger, the other fingers with the grip, about the knuckle line. Lit from above.
-// squash < 1 pulls the whole glove in toward the middle of the palm (the start of a Ditto morph).
-void glove(const HandFrame &f, const xr::HandView &h, float squash = 1) {
-    const vr_glove::Mesh &mesh = f.side ? vr_glove::kRight : vr_glove::kLeft;
-    const float index_close = std::clamp(h.trigger, 0.f, 1.f) * 1.4f, close = std::clamp(h.squeeze, 0.f, 1.f) * 1.4f;
-    constexpr float kKnuckle = .47f;
-    const V light = norm(V{-.4f, 1, .3f});
-    auto &s = g.scene;
-    if (s.count + mesh.index_count > xr::SpatialScene::kMaxVertices)
-        return;
-    V world[1024];
-    Color shade[1024];
-    const uint32_t n = std::min<uint32_t>(mesh.vertex_count, 1024);
-    for (uint32_t i = 0; i < n; ++i) {
-        const auto &v = mesh.vertices[i];
-        V p{v.pos[0], v.pos[1], v.pos[2]}, nrm{v.normal[0], v.normal[1], v.normal[2]};
-        const float bend = v.curl * (v.index ? index_close : close);
-        if (bend > 0) {   // toward the palm (+Z) about the knuckle line
-            const float c = std::cos(bend), sn = std::sin(bend), y = p.y - kKnuckle;
-            p = {p.x, kKnuckle + y * c - p.z * sn, y * sn + p.z * c};
-            nrm = {nrm.x, nrm.y * c - nrm.z * sn, nrm.y * sn + nrm.z * c};
-        }
-        if (squash < 1) {
-            const V mid{0, .40f, .05f};
-            p = mid + (p - mid) * squash;
-        }
-        world[i] = hand_point(f, p);
-        const float lit = v.shade * (.55f + .55f * std::max(0.f, dot(hand_dir(f, nrm), light)));
-        shade[i] = {kDitto.r * lit, kDitto.g * lit, kDitto.b * lit};
-    }
-    for (uint32_t t = 0; t + 2 < mesh.index_count; t += 3) {
-        const uint16_t a = mesh.indices[t], b = mesh.indices[t + 1], c = mesh.indices[t + 2];
-        if (a >= n || b >= n || c >= n)
-            continue;
-        for (uint16_t k : {a, b, c}) {
-            auto &out = s.vertices[s.count++];
-            out = {{world[k].x, world[k].y, world[k].z}, {shade[k].r, shade[k].g, shade[k].b, 1}, {0, 0}, 0};
-        }
-    }
-}
-// Keep the holding palm behind the case; the free hand retains its exact interactive fingertip pose.
+using HandFrame = vr_hand_mesh::Frame;
+HandFrame hand_frame(const xr::HandView& hand, int side) { return vr_hand_mesh::frame(hand, side); }
+V hand_dir(const HandFrame& frame, V point) { return vr_hand_mesh::direction(frame, point); }
+V hand_point(const HandFrame& frame, V point) { return vr_hand_mesh::point(frame, point); }
+using vr_hand_mesh::index_tip;
+void glove(const HandFrame& frame, const xr::HandView& hand, float squash = 1) { vr_hand_mesh::glove(g.scene, frame, hand, squash); }
 void held_glove(HandFrame f,xr::HandView hv) {
     const int phone=vr_handset::holding_hand();const auto bag=vr_inventory::panel();
     const bool holding=phone==f.side || (bag.active&&bag.hand==f.side) || vr_photo::holding_hand()==f.side;
     if(holding){hv.squeeze=.65f;hv.trigger=.15f;}
     if(phone==f.side){float offset[3];vr_handset::holding_offset(offset);f.origin=f.origin+vec(offset);}
-    glove(f,hv);
-}
-// The right index fingertip, straight or pulled in by the trigger.
-V index_tip(const HandFrame &f, float trigger) {
-    const float *t = (f.side ? vr_glove::kRight : vr_glove::kLeft).index_tip;
-    V p{t[0], t[1], t[2]};
-    const float a = std::clamp(trigger, 0.f, 1.f) * 1.4f, c = std::cos(a), sn = std::sin(a), y = p.y - .47f;
-    return hand_point(f, {p.x, .47f + y * c - p.z * sn, y * sn + p.z * c});
+    if (vr_menu::active()) {
+        // Leave geometry room for readable settings; retain the exact index tip.
+        const V tip = index_tip(f, hv.trigger);
+        tube(hand_point(f, {-.16f, .12f, 0}), hand_point(f, {-.16f, .48f, 0}), .018f, .024f, kDitto);
+        tube(hand_point(f, {0, .47f, 0}), tip, .008f, .006f, kDitto);
+        tube(hand_point(f, {.20f, .24f, 0}), hand_point(f, {.30f, .43f, .1f}), .012f, .008f, kDitto);
+    } else
+        glove(f, hv);
 }
 // Wrist gear on the back of each glove's wrist. Left: a round smartwatch with a Poke Ball bezel (red top half, white bottom half, a black
 // seam) and the native move wheel on its face. Right: a plain band carrying the native "Nearby Habitats" box. Face axes: right along the
@@ -279,6 +212,7 @@ void watch(const HandFrame &f, const Watch &w, bool touched) {
         triangle(in - w.up * seam, out - w.up * seam, out + w.up * seam, black);
         triangle(in - w.up * seam, out + w.up * seam, in + w.up * seam, black);
     }
+    vr_status::draw(g.scene, {w.center, w.right, w.up, w.normal}, outer);
     if (touched)   // a small light at the edge while a finger is on the face
         ball(xr::EyeView{}, w.center + w.up * (w.radius * .8f) + w.normal * .002f, {.003f, .003f, .003f}, green);
 }
@@ -479,6 +413,7 @@ void reset_interaction() {
     vr_inventory::merge_input(buttons,capture);
     vr_photo::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
+    vr_feeding::merge_input(buttons, capture);
     buttons|=vr_breath::buttons();
     xr::spatial_input(buttons,capture,qpc::now_ns()+100000000ull);
 }
@@ -492,6 +427,16 @@ void game_frame(::Ctx *c) {
     std::fill(std::begin(g.scene.picture_rect), std::end(g.scene.picture_rect), 0.f);
     const auto head = xr::head_view();
     const auto left = xr::hand_view(0), right = xr::hand_view(1);
+    auto animated_left = left, animated_right = right;
+    for (int h = 0; h < 2; ++h) {
+        auto& hand = h ? animated_right : animated_left;
+        const auto bag = vr_inventory::panel();
+        if (vr_handset::holding_hand() == h || (bag.active && bag.hand == h) || vr_photo::holding_hand() == h) {
+            hand.trigger = .15f;
+            hand.squeeze = .65f;
+        }
+    }
+    vr_hand_mesh::animate(now, animated_left, animated_right);
     const HandFrame left_frame = hand_frame(left, 0), right_frame = hand_frame(right, 1);
     for(int h=0;h<2;++h) {
         const auto &f=h?right_frame:left_frame;const auto &hv=h?right:left;
@@ -505,8 +450,9 @@ void game_frame(::Ctx *c) {
         if (!head.valid) g.tool_on[0] = g.tool_on[1] = false;
         reset_interaction();
         // menus and conversations (the game does not count those as play): no hands, but the 2D layer still floats in the world
-        const bool sheet = xr::running() && head.valid && settings::get_bool(settings::Key::VrFirstPerson) &&
-                           (settings::get_bool(settings::Key::VrFloatingHud) || vr_handset::active() || vr_inventory::panel().active || vr_inventory::hide_models() || vr_photo::active());
+        const bool sheet = xr::running() && head.valid && (settings::get_bool(settings::Key::VrFirstPerson) || vr_menu::active()) &&
+                           (settings::get_bool(settings::Key::VrFloatingHud) || vr_handset::active() || vr_inventory::panel().active ||
+                            vr_inventory::hide_models() || vr_photo::active());
         static int was = -1;
         if (was != (sheet ? 1 : 0)) NXLOG_I("vr", "floating HUD %s (menu or conversation)", sheet ? "on" : "off");
         was = sheet ? 1 : 0;
@@ -536,6 +482,9 @@ void game_frame(::Ctx *c) {
         reset_interaction();
         g.vine_start = 0;
     }
+    vr_feedback::draw(g.scene);
+    vr_feeding::draw(g.scene);
+    vr_petting::draw(g.scene);
     const uint64_t character = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
     const uint8_t skill = guest::ok(character + kSelectedSkill, 1) ? guest::rd<uint8_t>(character + kSelectedSkill) : 0;
     if (skill != g.skill) NXLOG_I("vr", "selected move %u", skill);
@@ -551,7 +500,13 @@ void game_frame(::Ctx *c) {
             const xr::HandView &hv = h ? right : left;
             const bool held = hv.squeeze > (g.tool_grip[h] ? .35f : .65f);
             if (!morphing || !hv.grip.valid) g.tool_on[h] = false;
-            if (morphing && hv.grip.valid && held && !g.tool_grip[h] && !hand_captured(h)) {
+            const bool toggle = settings::get_bool(settings::Key::VrGripToggle);
+            if (!settings::get_bool(settings::Key::VrWhipCast))
+                g.tool_on[h] = false;
+            if (!toggle && settings::get_bool(settings::Key::VrWhipCast))
+                g.tool_on[h] = morphing && hv.grip.valid && held && !hand_captured(h);
+            if (toggle && settings::get_bool(settings::Key::VrWhipCast) && morphing && hv.grip.valid && held && !g.tool_grip[h] &&
+                !hand_captured(h)) {
                 g.tool_on[h] = !g.tool_on[h];
                 g.swing_time[h] = g.lash_ns[h] = 0;
                 g.punch_ready[h] = true;
@@ -582,8 +537,10 @@ void game_frame(::Ctx *c) {
             else if (cutting) blade(f, (m - .5f) * 2);
             else if (leafage) vine(f, h, (m - .5f) * 2, now);
             else if (smashing) boxing_glove(f,h,(m-.5f)*2);
-            else if (tilling) vr_rototiller::draw(g.scene,f.origin,hand_dir(f,{1,0,0})*f.size,
-                hand_dir(f,{0,1,0})*f.size,hand_dir(f,{0,0,1})*f.size,h,(m-.5f)*2);
+            else if (tilling)
+                vr_rototiller::draw(g.scene, f.origin, hand_dir(f, {1, 0, 0}) * f.size, hand_dir(f, {0, 1, 0}) * f.size,
+                                    hand_dir(f, {0, 0, 1}) * f.size, h, (m - .5f) * 2,
+                                    settings::get_bool(settings::Key::VrExpressiveHands) ? f.index_curl : 0);
             // the blob: swells while the hand melts, shrinks as the blade forms
             const float blob = (m < .5f ? m * 2 : (1 - m) * 2) * .30f * f.size;
             if (blob > .002f) {
@@ -645,7 +602,8 @@ void game_frame(::Ctx *c) {
     }
     uint64_t capture = g.touching ? hid::btn(hid::kBtnZR) : 0;
     for (int h = 0; h < 2; ++h)
-        if (morphing && !hand_captured(h)) capture |= hid::btn(h ? hid::kBtnR : hid::kBtnL);
+        if (morphing && settings::get_bool(settings::Key::VrWhipCast) && !hand_captured(h))
+            capture |= hid::btn(h ? hid::kBtnR : hid::kBtnL);
     // Cut by swinging: a fast swing of either hand while it is a blade uses the move.
     for (int h = 0; h < 2; ++h) {
         const xr::HandView &hv = h ? right : left;
@@ -693,7 +651,9 @@ void game_frame(::Ctx *c) {
                 }
                 g.cut_cooldown = now + (smashing ? 120000000ull : 450000000ull);
                 if(smashing) {g.punch_ready[h]=false;g.punch_contact[h]=p;g.punch_direction[h]=norm(v);g.pulse_until=now+50000000ull;}
-                xr::haptic(h, smashing?.6f:.35f, .05f);
+                if (smashing)
+                    vr_feedback::strike(smash_target);
+                xr::haptic(h, (smashing ? .6f : .35f) * static_cast<float>(settings::get_double(settings::Key::VrHapticStrength)), .05f);
                 NXLOG_I("vr", "gesture %s: %s swing %.1f m/s", cutting ? "cut" : smashing ? "rock smash" : "leafage", h ? "right" : "left", static_cast<double>(speed));
             }
         }
@@ -769,6 +729,7 @@ void game_frame(::Ctx *c) {
     vr_inventory::merge_input(buttons,capture);
     vr_photo::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
+    vr_feeding::merge_input(buttons, capture);
     buttons|=vr_breath::buttons();
     const bool tiller = g.tiller.update(now,head,left,right,tilling && !g.touching && !hand_captured(0) && !hand_captured(1) &&
         g.tool_on[0] && g.tool_on[1] && g.morph[0]>.75f && g.morph[1]>.75f && settings::get_bool(settings::Key::VrWhipCast));
