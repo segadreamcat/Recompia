@@ -100,6 +100,8 @@ void attach_panel(int hand, float width);
 // Contrast-adaptive sharpening of world eye images before headset handoff; 0 disables it.
 void set_sharpness(float amount);
 void set_foveation(bool enabled);
+// Target complete stereo pairs per second, rounded to runtime display ticks; zero disables pacing.
+void set_pair_rate(uint32_t rate);
 bool foveation_enabled();
 // Sample an auxiliary application camera after completed stereo pairs, at most 8 Hz.
 void set_picture_camera(bool enabled);

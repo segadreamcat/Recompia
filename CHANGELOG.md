@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- VR: draw the camera with X or grip its matching bag miniature, keep walking in stereo and save clean photos from the held lens.
+- VR: toggle transformed tools with grip clicks, offer half-refresh pacing for compositor spacewarp and use the native album shutter from the tracked camera while retaining headset stereo.
 
 - VR: align floating device draws, soften shorter vine waves, add a tracked live-preview camera, restore first-person Surf and offer hardware fixed foveated shading.
 

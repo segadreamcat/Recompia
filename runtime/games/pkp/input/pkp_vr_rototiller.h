@@ -5,7 +5,7 @@
 #include <array>
 #include <cstdint>
 namespace nxrt::games::pkp::vr_rototiller {
-// A rolling pair of hands or two arm circles, evaluated only with the move's grips held.
+// A rolling pair of hands or two arm circles, evaluated only while both tool hands are enabled.
 class Gesture {
     struct Sample {
         uint64_t time = 0;

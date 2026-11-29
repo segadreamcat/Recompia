@@ -48,7 +48,7 @@ void Gesture::reset() {
     until = 0;
 }
 bool Gesture::update(uint64_t now, const xr::EyeView& head, const xr::HandView& left, const xr::HandView& right, bool allowed) {
-    if (!allowed || !head.valid || !left.grip.valid || !right.grip.valid || left.squeeze < .6f || right.squeeze < .6f ||
+    if (!allowed || !head.valid || !left.grip.valid || !right.grip.valid ||
         left.grip.reference_epoch != head.reference_epoch || right.grip.reference_epoch != head.reference_epoch) {
         reset();
         return false;

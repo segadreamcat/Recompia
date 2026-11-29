@@ -80,6 +80,7 @@ inline constexpr Spec kSpecs[] = {
     live(b(VrShortcuts, "vr_shortcuts", true, "VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot.")),
     live(d(VrSharpness, "vr_sharpness", 0.0, 0.0, 1.0, "Contrast-adaptive sharpening of the headset world image, 0 off to 1 strongest; independent of desktop upscaling.")),
     live(b(VrFoveated, "vr_foveated", false, "Fixed foveated shading in VR: keep the centre full resolution and shade peripheral opaque geometry at 2x2 on supported GPUs.")),
+    live(b(VrHalfRatePacing, "vr_half_rate_pacing", false, "Pace stereo pairs at 36 per second for a 72 Hz headset with compositor spacewarp. Enable spacewarp in your streaming app separately; resolution is unchanged.")),
     live(b(VrPetting, "vr_petting", true, "Gentle controller rumble when stroking a nearby creature with a tracked hand.")),
     live(b(VrHands, "vr_hands", true, "Tracked purple cartoon gloves in first-person VR.")),
     live(b(VrBreathInhale, "vr_breath_inhale", true, "Experimental local headset-microphone breath noise holds Y to inhale; the ordinary button remains available.")),

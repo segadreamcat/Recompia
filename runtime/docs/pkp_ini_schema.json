@@ -23,6 +23,7 @@
         {"key": "vr_shortcuts", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_SHORTCUTS", "doc": "VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot."},
         {"key": "vr_sharpness", "type": "real", "default": "0", "min": 0, "max": 1, "clamped": true, "env": "NXRT_PKP_VR_SHARPNESS", "doc": "Contrast-adaptive sharpening of the headset world image, 0 off to 1 strongest; independent of desktop upscaling."},
         {"key": "vr_foveated", "type": "bool", "default": "0", "env": "NXRT_PKP_VR_FOVEATED", "doc": "Fixed foveated shading in VR: keep the centre full resolution and shade peripheral opaque geometry at 2x2 on supported GPUs."},
+        {"key": "vr_half_rate_pacing", "type": "bool", "default": "0", "env": "NXRT_PKP_VR_HALF_RATE_PACING", "doc": "Pace stereo pairs at 36 per second for a 72 Hz headset with compositor spacewarp. Enable spacewarp in your streaming app separately; resolution is unchanged."},
         {"key": "vr_petting", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_PETTING", "doc": "Gentle controller rumble when stroking a nearby creature with a tracked hand."},
         {"key": "vr_hands", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_HANDS", "doc": "Tracked purple cartoon gloves in first-person VR."},
         {"key": "vr_breath_inhale", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_BREATH_INHALE", "doc": "Experimental local headset-microphone breath noise holds Y to inhale; the ordinary button remains available."},

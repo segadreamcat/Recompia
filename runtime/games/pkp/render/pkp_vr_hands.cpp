@@ -62,9 +62,7 @@ struct State {
     V ui_center, ui_target;
     float ui_yaw = 0, ui_target_yaw = 0;
     float morph[2] = {};        // per hand: 0 the glove, 1 the Cut blade; animated between, Ditto style
-    uint64_t raised_until[2] = {};   // a blade stays a moment after its grip opens, so a swing keeps it
-    uint64_t grip_tap_start[2] = {};   // with Cut or Leafage selected a grip grows the claw or vine; a quick tap still sends L or R
-    bool grip_tap_was[2] = {};
+    bool tool_on[2] = {}, tool_grip[2] = {};
     // Filter only the free end; all rings come from one smooth curve, never independent rigid links.
     V vine_tip[2];
     bool vine_live[2] = {};
@@ -472,8 +470,9 @@ void reset_interaction() {
     g.grip_was = g.grip_cast = false;
     g.pulse_hand=-1;
     for(int h=0;h<2;++h) {
-        g.morph[h]=0;g.vine_live[h]=false;g.raised_until[h]=g.swing_time[h]=g.lash_ns[h]=0;
-        g.grip_tap_was[h]=false;
+        g.morph[h]=0;g.vine_live[h]=false;g.swing_time[h]=g.lash_ns[h]=0;
+        if (!xr::running() || !settings::get_bool(settings::Key::VrFirstPerson)) g.tool_on[h]=false;
+        g.tool_grip[h]=xr::hand_view(h).squeeze>.5f;
     }
     uint64_t buttons=0,capture=0;
     vr_inventory::merge_input(buttons,capture);
@@ -502,6 +501,7 @@ void game_frame(::Ctx *c) {
     const bool active =
         xr::running() && head.valid && (g.playing || (g.tilling && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !vr_photo::active() && !vr_inventory::busy() && !menu_has_selection() && !vr_avatar::swimming();
     if (!active) {
+        if (!head.valid) g.tool_on[0] = g.tool_on[1] = false;
         reset_interaction();
         // menus and conversations (the game does not count those as play): no hands, but the 2D layer still floats in the world
         const bool sheet = xr::running() && head.valid && settings::get_bool(settings::Key::VrFirstPerson) &&
@@ -531,6 +531,7 @@ void game_frame(::Ctx *c) {
     }
     if (head.reference_epoch != g.epoch) {
         g.epoch = head.reference_epoch;
+        g.tool_on[0] = g.tool_on[1] = false;
         reset_interaction();
         g.vine_start = 0;
     }
@@ -540,20 +541,29 @@ void game_frame(::Ctx *c) {
     g.skill = skill;
     const bool cutting = skill == kCutSkill, leafage = skill == kLeafageSkill, smashing = skill == kSmashSkill;
     const bool tilling = skill == layout::kRototillerSkill;
-    const bool morphing = cutting || leafage || smashing || tilling;   // a move whose hands morph while a grip is squeezed
-    {   // the morph: with Cut selected, squeezing a grip melts that hand into a purple blob and a blade grows out of it, and back
-        // a moment after letting go (so a swing that ends with the grip open keeps its blade); about a third of a second each way
+    const bool morphing = cutting || leafage || smashing || tilling;
+    {   // Toggle edges belong to the tool until switched off; reach zones cannot steal that edge.
         static uint64_t last = now;
         const float dt = std::min(static_cast<float>(now - last) * 1e-9f, .1f);
         last = now;
         for (int h = 0; h < 2; ++h) {
             const xr::HandView &hv = h ? right : left;
-            if (morphing && !hand_captured(h) && hv.squeeze > .6f) g.raised_until[h] = now + 300000000ull;
+            const bool held = hv.squeeze > (g.tool_grip[h] ? .35f : .65f);
+            if (!morphing || !hv.grip.valid) g.tool_on[h] = false;
+            if (morphing && hv.grip.valid && held && !g.tool_grip[h] && !hand_captured(h)) {
+                g.tool_on[h] = !g.tool_on[h];
+                g.swing_time[h] = g.lash_ns[h] = 0;
+                g.punch_ready[h] = true;
+                if (g.pulse_hand == h) g.pulse_until = 0;
+                xr::haptic(h, g.tool_on[h] ? .18f : .08f, .025f);
+                NXLOG_I("vr", "hand %d tool %s", h, g.tool_on[h] ? "on" : "off");
+            }
+            g.tool_grip[h] = held;
             if (hand_captured(h)) {
-                g.raised_until[h]=0;g.morph[h]=0;g.lash_ns[h]=0;
+                g.tool_on[h]=false;g.morph[h]=0;g.lash_ns[h]=0;
                 if(g.pulse_hand==h)g.pulse_until=0;
             }
-            const bool claws = morphing && !hand_captured(h) && now < g.raised_until[h];
+            const bool claws = morphing && g.tool_on[h];
             g.morph[h] = std::clamp(g.morph[h] + (claws ? dt : -dt) / .35f, 0.f, 1.f);
         }
     }
@@ -609,7 +619,7 @@ void game_frame(::Ctx *c) {
             on_face = depth > -.015f && depth < .025f && x * x + y * y < (w.radius * 1.7f) * (w.radius * 1.7f) &&
                       dot(w.normal, norm(vec(head.center) - w.center)) > .1f;
         }
-        if (tilling && (left.squeeze>.6f || right.squeeze>.6f)) on_face=false;
+        if (tilling && (g.tool_on[0] || g.tool_on[1])) on_face=false;
         if (on_face && !g.touching) {
             g.touching = true;
             g.swipe_x = x;
@@ -633,22 +643,12 @@ void game_frame(::Ctx *c) {
         g.touching = false;
     }
     uint64_t capture = g.touching ? hid::btn(hid::kBtnZR) : 0;
-    for (int h = 0; h < 2; ++h) {   // with Cut or Leafage selected the grips grow claws or vines; a quick tap is still L or R
-        const xr::HandView &hv = h ? right : left;
-        if (!morphing || hand_captured(h) || !hv.grip.valid) {
-            g.grip_tap_was[h] = false;
-            continue;
-        }
-        capture |= hid::btn(h ? hid::kBtnR : hid::kBtnL);
-        const bool held = hv.squeeze > .5f;
-        if (held && !g.grip_tap_was[h]) g.grip_tap_start[h] = now;
-        if (!held && g.grip_tap_was[h] && now - g.grip_tap_start[h] < 300000000ull) pulse(hid::btn(h ? hid::kBtnR : hid::kBtnL), now,h);
-        g.grip_tap_was[h] = held;
-    }
+    for (int h = 0; h < 2; ++h)
+        if (morphing && !hand_captured(h)) capture |= hid::btn(h ? hid::kBtnR : hid::kBtnL);
     // Cut by swinging: a fast swing of either hand while it is a blade uses the move.
     for (int h = 0; h < 2; ++h) {
         const xr::HandView &hv = h ? right : left;
-        if (tilling || !morphing || !settings::get_bool(settings::Key::VrWhipCast) || hand_captured(h) || g.morph[h] < .5f || !hv.grip.valid) {
+        if (tilling || !morphing || !settings::get_bool(settings::Key::VrWhipCast) || hand_captured(h) || !g.tool_on[h] || g.morph[h] < .5f || !hv.grip.valid) {
             g.punch_ready[h] = true;
             g.swing_time[h] = 0;
             continue;
@@ -773,7 +773,7 @@ void game_frame(::Ctx *c) {
     vr_handset::merge_input(buttons,capture);
     buttons|=vr_breath::buttons();
     const bool tiller = g.tiller.update(now,head,left,right,tilling && !g.touching && !hand_captured(0) && !hand_captured(1) &&
-        g.morph[0]>.75f && g.morph[1]>.75f && settings::get_bool(settings::Key::VrWhipCast));
+        g.tool_on[0] && g.tool_on[1] && g.morph[0]>.75f && g.morph[1]>.75f && settings::get_bool(settings::Key::VrWhipCast));
     if(!tiller) g.tiller_next=0;
     if(tiller && now>=g.tiller_next) {pulse(hid::btn(hid::kBtnZR),now);buttons|=hid::btn(hid::kBtnZR);g.tiller_next=now+850000000ull;}
     if(tiller!=g.tilling) {g.tilling=tiller;if(tiller){xr::haptic(0,.22f,.035f);xr::haptic(1,.22f,.035f);}NXLOG_I("vr","rototiller gesture: %s",tiller?"rolling":"released");}
@@ -787,6 +787,7 @@ void game_frame(::Ctx *c) {
 }
 void install(const FeatureInstall &in) { g.base = in.base; (void)vr_tool_mesh::boxing(); (void)vr_tool_mesh::rototiller(0); }
 void remove() {
+    g.tool_on[0] = g.tool_on[1] = false;
     g.scene.count = 0;
     xr::set_spatial_scene(g.scene);
     ui_layer::set_background_region(0, {}), ui_layer::set_background_region(1, {});
@@ -795,5 +796,6 @@ void remove() {
     g.vine_start = 0;
 }
 } // namespace
+bool vr_hands::tool_active(int hand) { return hand >= 0 && hand < 2 && g.tool_on[hand]; }
 const Feature kVrHandsFeature = {.name = "vr_hands", .install = &install, .remove = &remove, .frame = &frame, .game_frame = &game_frame};
 } // namespace nxrt::games::pkp

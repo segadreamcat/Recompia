@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A held camera during free play. Its auxiliary render never owns locomotion or the headset eyes.
+// Tracked native Photo Mode: game shutter, album and objectives remain authoritative.
 #include "render/pkp_vr_photo.h"
+#include "core/pkp_guest.h"
+#include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
-#include "render/pkp_vr_camera.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
 #include "nxrt/qpc.h"
+#include "render/pkp_vr_camera.h"
 #include "render/pkp_vr_camera_model.h"
 #include "render/pkp_vr_handset.h"
-#include <chrono>
-#include <filesystem>
+#include <atomic>
 namespace nxrt::games::pkp {
 namespace {
 using namespace spatial;
 struct State {
-    uint64_t epoch = 0, since = 0, checked = 0, requested = 0;
-    bool active = false, trigger_was[2] = {}, grip_was = false, stowing = false;
+    uint64_t base = 0, epoch = 0, since = 0, pulse_until = 0, buttons = 0;
+    std::atomic<uint64_t> shot_ns{0};
+    bool stowing = false, closing = false;
+    uint64_t close_since = 0;
+    RigidPose exposure;
+    bool active = false, ready = false, trigger_was[2] = {}, grip_was = false;
     int hand = 1;
     Grabbable camera;
-    std::filesystem::path pending;
 } g;
 RigidPose initial(const xr::HandView& hv, const xr::EyeView& head, int hand) {
     const Vec3 normal = norm(vec(head.center) - (vec(hv.grip.pos) + Vec3{0, .1f, 0}));
@@ -31,49 +35,42 @@ RigidPose initial(const xr::HandView& hv, const xr::EyeView& head, int hand) {
     const Vec3 up = cross(normal, right);
     return {vec(hv.grip.pos) + right * (hand ? -.17f : .17f) + up * .07f, right, up, normal};
 }
-void capture() {
-    if (!g.pending.empty() || g.stowing)
-        return;
-    std::error_code ec;
-    const auto folder = std::filesystem::current_path(ec) / "vr-photos";
-    if (ec)
-        return;
-    std::filesystem::create_directories(folder, ec);
-    if (ec)
-        return;
-    const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    const auto path = folder / ("Camera-" + std::to_string(stamp) + ".png");
-    if (xr::request_picture_shot(path.string().c_str())) {
-        g.pending = path;
-        g.requested = qpc::now_ns();
-        g.checked = 0;
-        xr::haptic(g.hand, .28f, .035f);
-        NXLOG_I("vr", "walking camera: shutter requested");
-    }
+void press(hid::NpadButtonBit key) {
+    g.buttons = hid::btn(key);
+    g.pulse_until = qpc::now_ns() + 100000000ull;
+}
+bool native_photo() {
+    const uint64_t manager = guest::deref(g.base + layout::kCameraManager);
+    return guest::ok(manager, layout::kActiveCameraIndex + 1) && guest::rd<int8_t>(manager + layout::kActiveCameraIndex) == 3;
 }
 void frame(::Ctx*) {
     const auto now = qpc::now_ns();
-    if (!g.pending.empty() && now - g.checked > 250000000ull) {
-        g.checked = now;
-        std::error_code ec;
-        if (std::filesystem::file_size(g.pending, ec) > 0 && !ec) {
-            NXLOG_I("vr", "camera photo saved: %s", g.pending.string().c_str());
-            notices::post("vr-photo", "Camera photo saved in vr-photos.", 3);
-            g.pending.clear();
-        } else if (now - g.requested > 5000000000ull) {
-            g.pending.clear();
-            notices::post("vr-photo", "Photo capture timed out; try again.", 3);
-        }
+    const uint64_t shot = g.shot_ns.load();
+    if (shot && now - shot > 2000000000ull) {
+        g.shot_ns.store(0);
+        NXLOG_W("vr", "native camera: capture readback did not arrive within two seconds");
     }
-    if (g.stowing && g.pending.empty())
+    if (g.stowing && !g.shot_ns.load())
         vr_photo::end();
     if (!g.active)
         return;
+    if (g.closing) {
+        if (!native_photo() || now - g.close_since > 2000000000ull)
+            vr_photo::end(true);
+        return;
+    }
     const auto head = xr::head_view();
     const auto hv = xr::hand_view(g.hand);
     if (!xr::running() || !head.valid || head.reference_epoch != g.epoch || !settings::get_bool(settings::Key::VrFirstPerson) ||
-        !settings::get_bool(settings::Key::VrBackpack) || vr_handset::busy() || vr_inventory::busy() || !vr_camera::follows_player()) {
+        !settings::get_bool(settings::Key::VrBackpack) || vr_handset::busy() || vr_inventory::busy() || (g.ready && !native_photo())) {
         vr_photo::end(true);
+        return;
+    }
+    if (native_photo())
+        g.ready = true;
+    if (!g.ready && now - g.since > 3000000000ull) {
+        vr_photo::end(true);
+        notices::post("vr-camera", "Photo Mode could not open. Close the current menu and try X again.", 4);
         return;
     }
     if (hv.grip.valid) {
@@ -92,14 +89,20 @@ void frame(::Ctx*) {
     }
     for (int h = 0; h < 2; ++h) {
         const bool trigger = xr::hand_view(h).trigger > .6f;
-        if (trigger && !g.trigger_was[h] && now - g.since > 350000000ull)
-            capture();
+        if (trigger && !g.trigger_was[h] && !g.stowing && !g.shot_ns.load() && g.ready && now - g.since > 600000000ull) {
+            g.exposure = g.camera.pose();
+            g.shot_ns.store(now);
+            press(hid::kBtnA);
+            xr::haptic(g.hand, .28f, .035f);
+            NXLOG_I("vr", "native camera: shutter pressed");
+        }
         g.trigger_was[h] = trigger;
     }
 }
+void install(const FeatureInstall& in) { g.base = in.base; }
 void remove() {
     vr_photo::end(true);
-    g = {};
+    g.base = g.pulse_until = g.buttons = 0;
 }
 } // namespace
 bool vr_photo::begin(int hand) {
@@ -111,36 +114,59 @@ bool vr_photo::begin(int hand) {
     g.epoch = head.reference_epoch;
     g.since = qpc::now_ns();
     g.active = true;
-    g.stowing = false;
+    g.stowing = g.closing = false;
+    g.ready = native_photo();
     g.grip_was = hv.squeeze > .5f;
     for (int h = 0; h < 2; ++h)
         g.trigger_was[h] = xr::hand_view(h).trigger > .6f;
     g.camera.hold(hand, vec(hv.grip.pos), hv.grip.quat, initial(hv, head, hand));
     xr::set_picture_camera(true);
-    notices::post("vr-camera", "Camera: walk normally; aim with your hand and squeeze trigger. X puts it away.", 4);
-    NXLOG_I("vr", "walking camera: drawn in hand %d", hand);
+    if (!g.ready)
+        press(hid::kBtnMinus);
+    notices::post("vr-camera", "Game camera: trigger takes an album photo; X puts it away. Native Photo Mode pauses walking.", 5);
+    NXLOG_I("vr", "native camera: drawn in hand %d", hand);
     return true;
 }
 void vr_photo::end(bool force) {
-    if (!force && !g.pending.empty()) {
+    if (!force && g.shot_ns.load()) {
         g.stowing = true;
         return;
     }
-    if (force && xr::cancel_picture_shot())
-        g.pending.clear();
-    if (g.active)
-        NXLOG_I("vr", "walking camera: stowed");
-    g.active = false;
     g.stowing = false;
+    g.shot_ns.store(0);
+    if (!force && g.active && native_photo()) {
+        if (!g.closing) {
+            g.closing = true;
+            g.close_since = qpc::now_ns();
+            press(hid::kBtnB);
+            xr::set_picture_camera(false);
+        }
+        return;
+    }
+    g.closing = false;
+    if (g.active && native_photo())
+        press(hid::kBtnB);
+    if (g.active)
+        NXLOG_I("vr", "native camera: stowed");
+    g.active = false;
+    g.ready = false;
     g.camera.clear();
     xr::set_picture_camera(false);
 }
 bool vr_photo::active() { return g.active; }
+bool vr_photo::taking_photo() { return g.shot_ns.load() != 0; }
+void vr_photo::readback_recorded(uint32_t width, uint32_t height) {
+    // The native album captures use two fixed 1080p textures; thumbnails and scene probes do not finish a shutter.
+    if (width != 1920 || height != 1080)
+        return;
+    if (const uint64_t start = g.shot_ns.exchange(0))
+        NXLOG_I("vr", "native camera: album capture recorded after %.1f ms", (qpc::now_ns() - start) * 1e-6);
+}
 int vr_photo::holding_hand() { return active() ? g.hand : -1; }
 bool vr_photo::view(xr::EyeView& eye) {
     if (!g.camera.valid())
         return false;
-    const auto& p = g.camera.pose();
+    const auto& p = taking_photo() ? g.exposure : g.camera.pose();
     const auto origin = p.origin - p.normal * .12f;
     eye.pos[0] = origin.x;
     eye.pos[1] = origin.y;
@@ -153,16 +179,18 @@ bool vr_photo::view(xr::EyeView& eye) {
     return true;
 }
 void vr_photo::draw(xr::SpatialScene& scene) {
-    if (!active() || !g.camera.valid())
+    if (!active() || g.closing || !g.camera.valid())
         return;
     vr_camera_model::draw(scene, g.camera.pose(), g.hand);
     scene.external_picture = true;
     scene.picture_rect[0] = scene.picture_rect[1] = 0;
     scene.picture_rect[2] = scene.picture_rect[3] = 1;
 }
-void vr_photo::merge_input(uint64_t&, uint64_t& capture) {
+void vr_photo::merge_input(uint64_t& buttons, uint64_t& capture) {
     if (active())
         capture |= hid::btn(hid::kBtnL) | hid::btn(hid::kBtnR) | hid::btn(hid::kBtnZR) | hid::btn(hid::kBtnZL);
+    if (qpc::now_ns() < g.pulse_until)
+        buttons |= g.buttons;
 }
-const Feature kVrPhotoFeature = {.name = "vr_photo", .remove = &remove, .game_frame = &frame};
+const Feature kVrPhotoFeature = {.name = "vr_photo", .install = &install, .remove = &remove, .game_frame = &frame};
 } // namespace nxrt::games::pkp

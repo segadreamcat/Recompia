@@ -190,7 +190,7 @@ void frame_loop() {
     uint64_t log_ns = qpc::now_ns(), last_frames = 0, last_pairs = 0;
     while (!st.stop.load() && !st.exiting.load() && !st.failed.load()) {
         poll_events();
-        if (!st.running.load()) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
+        if (!st.running.load()) { st.pacer.display_tick(false, 0); std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
         XrFrameWaitInfo wi{XR_TYPE_FRAME_WAIT_INFO};
         XrFrameState fs{XR_TYPE_FRAME_STATE};
         if (!ok(st.f.WaitFrame(st.session, &wi, &fs), "xrWaitFrame")) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
@@ -198,6 +198,7 @@ void frame_loop() {
         XrResult begin_result;
         { std::lock_guard<std::mutex> queue_lock(*st.vk_queue_mutex); begin_result = st.f.BeginFrame(st.session, &bi); }
         if (!ok(begin_result, "xrBeginFrame")) continue;
+        st.pacer.display_tick(fs.shouldRender != XR_FALSE, fs.predictedDisplayPeriod);
         read_actions();
         // Predict through the next headset interval; image matching retains the pose actually used by each scene draw.
         locate_tracking(fs.predictedDisplayTime + fs.predictedDisplayPeriod);

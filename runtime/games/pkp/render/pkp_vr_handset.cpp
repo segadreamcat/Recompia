@@ -5,6 +5,7 @@
 #include "core/pkp_settings.h"
 #include "input/pkp_vr_inventory.h"
 #include "render/pkp_vr_photo.h"
+#include "render/pkp_vr_hands.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
@@ -84,7 +85,7 @@ void game_frame(::Ctx*) {
         }
         const V d = vec(hand.grip.pos) - vec(head.center);
         const float lateral = std::fabs(dot(d, side)), front = dot(d, forward);
-        pocket[h] = d.y > -1.15f && d.y < -.42f && lateral > .18f && lateral < .7f && front > -.2f && front < .28f;
+        pocket[h] = !vr_hands::tool_active(h) && d.y > -1.15f && d.y < -.42f && lateral > .18f && lateral < .7f && front > -.2f && front < .28f;
         const bool held = hand.squeeze > .5f;
         fresh[h] = held && !g.grip[h];
         if (pocket[h])

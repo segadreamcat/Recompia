@@ -43,6 +43,7 @@ void game_frame(::Ctx*) {
     xr::set_shortcuts_enabled(enabled);
     // Head look is independent of the mount: its seat already follows body yaw.
     xr::set_head_steering(settings::get_bool(settings::Key::VrHeadSteering) && !vr_avatar::swimming());
+    xr::set_pair_rate(settings::get_bool(settings::Key::VrHalfRatePacing) ? 36 : 0);
     xr::set_foveation(settings::get_bool(settings::Key::VrFoveated));
     xr::set_sharpness(static_cast<float>(settings::get_double(settings::Key::VrSharpness)));
     uint32_t commands = xr::take_commands();

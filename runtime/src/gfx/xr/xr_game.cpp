@@ -11,7 +11,7 @@ namespace nxrt::xr {
 using namespace detail;
 EyeView eye_view() {
     State& st = s();
-    std::lock_guard<std::mutex> lk(st.gm);
+    std::unique_lock<std::mutex> lk(st.gm);
     if (!st.running.load() || !st.world_mode.load() || !st.tracking[0].valid || !st.tracking[1].valid)
         return {};
     if (st.cur_eye == 0) {
@@ -28,6 +28,10 @@ EyeView eye_view() {
         view.frame = ++st.next_id;
         return view;
     }
+    lk.unlock();
+    st.pacer.wait_pair();
+    lk.lock();
+    if (!st.running.load() || !st.world_mode.load() || !st.tracking[0].valid || !st.tracking[1].valid) return {};
     st.cur_eye = 0;
     const uint64_t frame = ++st.next_id;
     for (int e = 0; e < 2; ++e) {
@@ -105,6 +109,7 @@ void set_head_steering(bool enabled) { s().head_steering.store(enabled, std::mem
 void set_shortcuts_enabled(bool enabled) { s().shortcuts_enabled.store(enabled, std::memory_order_relaxed); }
 void set_sharpness(float amount) { s().sharpness.store(std::clamp(amount, 0.f, 1.f), std::memory_order_relaxed); }
 void set_foveation(bool enabled) { s().foveation.store(enabled); }
+void set_pair_rate(uint32_t rate) { s().pacer.rate(rate); }
 bool foveation_enabled() { return running() && s().world_mode.load() && s().foveation.load(); }
 void set_picture_camera(bool enabled) { s().picture_camera.store(enabled); }
 uint64_t raw_buttons() { return running()?s().pad_buttons.load():0; }

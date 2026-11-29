@@ -4,6 +4,7 @@
 
 #include "nxrt/game_render.h"
 #include "core/pkp_game.h"
+#include "render/pkp_vr_photo.h"
 
 namespace nxrt::games::pkp {
 namespace {
@@ -67,7 +68,7 @@ constexpr int kSceneScaleMin = 52;
 constexpr game::SceneStretch kSceneStretch[] = {{"c4664b38f6a87835", false}, {"8526214507533768", true}};
 
 constexpr game::Render kRender = {&kReadbackDefer, &kCamera, kToneMaps, sizeof kToneMaps / sizeof kToneMaps[0],
-                                  kLoopGuards, sizeof kLoopGuards / sizeof kLoopGuards[0], true, kSceneStretch, sizeof kSceneStretch / sizeof kSceneStretch[0], kSceneScaleMin};
+                                  kLoopGuards, sizeof kLoopGuards / sizeof kLoopGuards[0], true, kSceneStretch, sizeof kSceneStretch / sizeof kSceneStretch[0], kSceneScaleMin, &vr_photo::readback_recorded};
 
 }  // namespace
 

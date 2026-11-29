@@ -10,6 +10,8 @@ void end(bool force = false);
 bool active();
 int holding_hand();
 bool view(xr::EyeView& eye);
+bool taking_photo();
+void readback_recorded(uint32_t width, uint32_t height);
 void draw(xr::SpatialScene& scene);
 void merge_input(uint64_t& buttons, uint64_t& capture);
 } // namespace vr_photo

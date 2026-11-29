@@ -115,7 +115,12 @@ void note_fov_from(const float* P) {
 int place_view(::Ctx* c, uint64_t view, bool follow) {
     if (!guest::ok(view, kBlockBytes)) return 0;
     xr::EyeView e = xr::eye_view();
-    if(e.valid && e.eye==2)vr_photo::view(e);
+    // The native shutter captures the hand lens. Keep reprojecting the last head pair until its readback is queued;
+    // lens images never become headset eye images.
+    if (e.valid && (e.eye == 2 || vr_photo::taking_photo())) {
+        e.eye = 2;
+        vr_photo::view(e);
+    }
     const xr::EyeView raw_eye = e;
     if (e.valid && xr::mirror_x()) {   // [vr] mirror_x: a left-handed world
         e.pos[0] = -e.pos[0];
@@ -151,7 +156,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
 
     // the left eye takes the follow camera's yaw (its horizontal forward taken to OpenXR's -Z) and the character's position; the right eye
     // of the same headset frame reuses them, so the two eyes differ only by the headset's own eye offset
-    const bool first = follow && settings::get_bool(settings::Key::VrFirstPerson);
+    const bool first = (follow || vr_photo::active()) && settings::get_bool(settings::Key::VrFirstPerson);
     if (first != g.first_person) { g.first_person = first; g.latched = false; g.origin_valid = false; }
     if (!g.origin_valid || e.reference_epoch != g.reference_epoch) {
         std::memcpy(g.origin, e.center, sizeof g.origin);
@@ -162,7 +167,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
     if (!g.latched || e.frame != g.latched_frame) {
         const float fx = g.game[4] - g.game[0], fz = g.game[6] - g.game[2];
         const float fl = std::sqrt(fx * fx + fz * fz);
-        if (fl > 1e-3f) {
+        if (fl > 1e-3f && !vr_photo::active()) {
             // yaw(0, 0, -1) = (-sin, 0, -cos) must equal (fx, fz) / fl
             g.yaw_s = -fx / fl;
             g.yaw_c = -fz / fl;
@@ -273,7 +278,7 @@ int hook_view(::Ctx* c, uint64_t, void*) {
 int hook_proj(::Ctx* c, uint64_t, void*) {
     // Scripted cameras use the same primary view handover. Retain their authored position and add the tracked view before renderer copies.
     if (g.scripted && g.world && c->x[20] == view_block0() && xr::running()) {
-        place_view(c, c->x[20], false);
+        place_view(c, c->x[20], vr_photo::active());
         if (g.eye_in_view.load(std::memory_order_acquire) >= 0)
             guest::call(c, g.base + kCameraRebuild, c->x[20], 1, 1, 0, 0, (c->x[31]-0x800) & ~uint64_t{15});
     }
@@ -334,13 +339,13 @@ void game_frame(::Ctx* c) {
     const bool locked = (input_flags & layout::kInputLockBit) != 0;
     // The reading-panel preference applies to selectable screens and tutorial popups too. Opening the bag must not force
     // a mode change when the player chose to stay in the world.
-    if (world && !vr_handset::active() && !vr_inventory::panel().active && settings::get_bool(settings::Key::VrAutoReading) &&
+    if (world && !vr_photo::active() && !vr_handset::active() && !vr_inventory::panel().active && settings::get_bool(settings::Key::VrAutoReading) &&
         ((follow && (input_flags & 0x08)) || g.selection_menu.load(std::memory_order_relaxed) ||
          !g.playing.load(std::memory_order_relaxed) || !play_camera_free() || locked)) world = false;
     const bool swimming=vr_avatar::swimming();
     if(swimming!=g.swimming) {g.swimming=swimming;NXLOG_I(kTag,"Surf form: %s; native body %s",swimming?"on":"off",swimming?"visible":"first-person fade");}
     g.scripted = scene && !follow;
-    vr_avatar::update(c, world && follow && xr::running() && settings::get_bool(settings::Key::VrFirstPerson) && !vr_avatar::swimming());
+    vr_avatar::update(c, world && (follow || vr_photo::active()) && xr::running() && settings::get_bool(settings::Key::VrFirstPerson) && !vr_avatar::swimming());
     const bool restore = g.world && !world && g.valid;
     g.world = world;
     xr::set_world_active(world);

@@ -421,6 +421,7 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_shortcuts` | `1` | `1` `0` | `NXRT_PKP_VR_SHORTCUTS` | VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot. |
 | `pkp` | `vr_sharpness` | `0` | `0` to `1` (clamped into it) | `NXRT_PKP_VR_SHARPNESS` | Contrast-adaptive sharpening of the headset world image, 0 off to 1 strongest; independent of desktop upscaling. |
 | `pkp` | `vr_foveated` | `0` | `1` `0` | `NXRT_PKP_VR_FOVEATED` | Fixed foveated shading in VR: keep the centre full resolution and shade peripheral opaque geometry at 2x2 on supported GPUs. |
+| `pkp` | `vr_half_rate_pacing` | `0` | `1` `0` | `NXRT_PKP_VR_HALF_RATE_PACING` | Pace stereo pairs at 36 per second for a 72 Hz headset with compositor spacewarp. Enable spacewarp in your streaming app separately; resolution is unchanged. |
 | `pkp` | `vr_petting` | `1` | `1` `0` | `NXRT_PKP_VR_PETTING` | Gentle controller rumble when stroking a nearby creature with a tracked hand. |
 | `pkp` | `vr_hands` | `1` | `1` `0` | `NXRT_PKP_VR_HANDS` | Tracked purple cartoon gloves in first-person VR. |
 | `pkp` | `vr_breath_inhale` | `1` | `1` `0` | `NXRT_PKP_VR_BREATH_INHALE` | Experimental local headset-microphone breath noise holds Y to inhale; the ordinary button remains available. |

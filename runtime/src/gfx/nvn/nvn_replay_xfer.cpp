@@ -2,6 +2,8 @@
 // Clears and transfers of the replay: colour/depth/texture clears, buffer-texture and texture copies, downsample, GPU-ordered memory writes.
 #include "nvn_replay_internal.h"
 #include "nxrt/platform_facts.h"
+#include "nxrt/game.h"
+#include "nxrt/game_render.h"
 
 namespace nxrt::nvn::be::gpu {
 namespace replay {
@@ -247,6 +249,8 @@ void do_copy_buffer_texture(const P_CopyBufTex& p, bool to_texture) {
             vkCmdCopyImageToBuffer(F->cb, tex_image(t), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, br.buffer, 1, &c);
         }
         gpu_wrote(p.address, buf_bytes, kWriteImageCopy);
+        if (const auto* render = game::info().render; render && render->texture_readback_recorded)
+            render->texture_readback_recorded(rw, rh);
     }
     memory_barrier(F->cb);
     counters().copies.fetch_add(1, std::memory_order_relaxed);

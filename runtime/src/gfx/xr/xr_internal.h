@@ -2,6 +2,7 @@
 // OpenXR implementation state. Tracking and game-camera snapshots use gm; published images and session transitions use fm.
 #pragma once
 #include "xr/xr_vk.h"
+#include "xr/xr_frame_pacer.h"
 #include <atomic>
 #include <memory>
 #include "extras/fsr1_spatial.h"
@@ -91,6 +92,7 @@ struct Stage {
     VkCommandBuffer command = VK_NULL_HANDLE;
 };
 struct State {
+    FramePacer pacer;
     bool wanted = false;
     std::atomic<bool> failed{false}, running{false}, session_begun{false}, exiting{false}, stop{false};
     void* lib = nullptr;

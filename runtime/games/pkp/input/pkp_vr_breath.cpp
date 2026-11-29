@@ -16,6 +16,7 @@
 #include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_camera.h"
 #include "render/pkp_vr_handset.h"
+#include "render/pkp_vr_photo.h"
 #include "ui/pkp_menu.h"
 #include <algorithm>
 #include <array>
@@ -120,7 +121,7 @@ void game_frame(::Ctx*) {
     }
     // A native collection action may temporarily leave the free-play input context. Keep its Y hold continuous.
     // Resting an idle hand beside the hip/back is an attack guard, not an active inventory interaction.
-    const bool usable = (g_playing || (g.held && play_follow_live())) && !vr_handset::busy() && !vr_inventory::busy() &&
+    const bool usable = (g_playing || (g.held && play_follow_live())) && !vr_handset::busy() && !vr_inventory::busy() && !vr_photo::active() &&
                         !menu_has_selection() && !vr_avatar::swimming();
     if (!usable) {
         audio_capture::clear();

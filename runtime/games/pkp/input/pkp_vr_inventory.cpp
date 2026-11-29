@@ -12,6 +12,7 @@
 #include "nxrt/xr.h"
 #include "render/pkp_vr_handset.h"
 #include "render/pkp_vr_photo.h"
+#include "render/pkp_vr_hands.h"
 #include "render/pkp_vr_tool_mesh.h"
 #include "ui/pkp_menu.h"
 #include <algorithm>
@@ -84,11 +85,11 @@ void game_frame(::Ctx*) {
             continue;
         }
         const float dx = hv.grip.pos[0] - head.center[0], dy = hv.grip.pos[1] - head.center[1], dz = hv.grip.pos[2] - head.center[2];
-        behind[h] = !vr_handset::captured(h) && dx * fx + dz * fz < -.08f && dy > -.7f && dy < .3f && dx * dx + dz * dz < .85f * .85f;
+        behind[h] = !vr_hands::tool_active(h) && !vr_handset::captured(h) &&
+                    dx * fx + dz * fz < -.08f && dy > -.7f && dy < .3f && dx * dx + dz * dz < .85f * .85f;
         const bool held = hv.squeeze > .5f;
         fresh[h] = held && !g.grip[h];
-        // Capture even before the squeeze: no morph animation may begin inside the
-        // bag zone.
+        // An unarmed reach owns the next squeeze before tool processing. An enabled tool owns its turn-off edge.
         if (behind[h])
             g.owned[h] = true;
         else if (!held)
@@ -104,7 +105,8 @@ void game_frame(::Ctx*) {
         }
         g.grip[h] = held;
     }
-    g.camera_shortcut = g.mode == Mode::Closed && g_playing && vr_camera::follows_player() && !menu_has_selection() && !vr_handset::busy();
+    g.camera_shortcut = g.mode == Mode::Closed &&
+        (vr_photo::active() || (g_playing && vr_camera::follows_player() && !menu_has_selection())) && !vr_handset::busy();
     const bool camera_key = (xr::raw_buttons() & hid::btn(hid::kBtnX)) != 0;
     if (camera_key && !g.camera_key_was && g.camera_shortcut) {
         if (g.mode == Mode::Closed) {

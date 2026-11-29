@@ -88,6 +88,8 @@ struct Render {
     // The lowest [upscale] scene_scale percent the game's picture stays correct at (automatic resolution and a game's settings rows go no
     // lower). 25 = the key's own limit.
     int scene_scale_min = 25;
+    // A successful image-to-buffer readback has been recorded. Called on the render thread; must not block.
+    void (*texture_readback_recorded)(uint32_t width, uint32_t height) = nullptr;
 };
 
 }  // namespace nxrt::game
