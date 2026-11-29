@@ -394,6 +394,8 @@ void status_text(char* buf, size_t n) {
 
 }  // namespace
 
+bool vr_camera::first_person_active() { return xr::running() && g.world && g.first_person; }
+
 bool vr_camera::follows_player() { return g.world && !g.scripted && g.first_person && g.playing.load(); }
 
 bool vr_camera::owns_projection(uint64_t camera) {

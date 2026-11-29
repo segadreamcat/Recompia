@@ -45,7 +45,7 @@ constexpr Color green{.14f, .65f, .19f};
 // the wheel's next / previous at 0x2f9030 change it). Cut is skill 5 (its action is 883).
 constexpr uint64_t kSelectedSkill = 0x3950 + 0x1a;
 constexpr uint8_t kCutSkill = 5, kLeafageSkill = 1, kSmashSkill = 4;   // Leafage is skill 1 (its action is 878)
-constexpr int kVineN = 49;   // shared rings along a smooth Leafage curve
+constexpr int kVineN = 65;   // shared rings along a smooth Leafage curve
 struct State {
     uint64_t base = 0, time = 0, epoch = 0, pulse_until = 0, pulse = 0, cooldown = 0, cast_start = 0, vine_start = 0;
     std::atomic<bool> playing{false};
@@ -427,14 +427,15 @@ void vine(const HandFrame &f, int h, float grow, uint64_t now) {
     if (length(side) < .1f) side = cross(chord, V{0, 0, 1});
     side = norm(side);
     const V wave_side = side;
-    const float wave_time = static_cast<float>(std::fmod(now * 1e-9, 2 * kPi / 2.6));
-    const float amplitude = .035f * grow * (1 - .90f * lash);
+    const float wave_time = static_cast<float>(std::fmod(now * 1e-9, 2 * kPi / 1.8));
+    const float amplitude = .055f * grow * (1 - .90f * lash);
     for (int i = 0; i < kVineN; ++i) {
         const float u = static_cast<float>(i) / (kVineN - 1), v = 1 - u;
-        const float envelope = std::sin(kPi * u), denv = kPi * std::cos(kPi * u);
-        const float phase = 3 * kPi * u - 2.6f * wave_time + h * 1.4f;
+        const float end_fade = std::sin(kPi * u);
+        const float envelope = end_fade * end_fade, denv = 2 * kPi * end_fade * std::cos(kPi * u);
+        const float phase = 4 * kPi * u - 1.8f * wave_time + h * 1.4f;
         const V wave = wave_side * (std::sin(phase) * amplitude * envelope);
-        const V dwave = wave_side * ((denv * std::sin(phase) + envelope * 3 * kPi * std::cos(phase)) * amplitude);
+        const V dwave = wave_side * ((denv * std::sin(phase) + envelope * 4 * kPi * std::cos(phase)) * amplitude);
         const V center = root * (v*v*v) + c1 * (3*v*v*u) + c2 * (3*v*u*u) + tip * (u*u*u) + wave;
         const V tangent = norm((c1-root) * (3*v*v) + (c2-c1) * (6*v*u) + (tip-c2) * (3*u*u) + dwave);
         // Transport the cross section along the bend instead of restarting each cylinder's frame.
@@ -660,12 +661,9 @@ void game_frame(::Ctx *c) {
             const V v = (p - g.swing_prev[h]) * static_cast<float>(1 / dt);
             const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
             float smash_target[3],world_hand[3],world_eye[3],world_direction[3];
-            const auto &aim=hv.aim;
-            const V forward=rotate(aim.quat,{0,0,-1}),end=vec(aim.pos)+forward;
-            const float reference_end[3]={end.x,end.y,end.z};
-            bool ray=aim.valid&&vr_camera::reference_point(aim.pos,aim.reference_epoch,world_eye)&&
-                     vr_camera::reference_point(reference_end,aim.reference_epoch,world_direction);
-            if(ray)for(int i=0;i<3;++i)world_direction[i]-=world_eye[i];
+            // Gestures activate the block selected by head look, independent of a resting controller's downward aim.
+            const V forward=rotate(head.quat,{0,0,-1});
+            const bool ray=vr_camera::aim_ray(world_eye,world_direction,true);
             bool contact=!smashing;
             if(smashing&&speed>.01f&&ray&&aim::vr_target(smash_target,world_eye,world_direction)&&vr_camera::reference_point(hv.grip.pos,hv.grip.reference_epoch,world_hand)) {
                 float distance2=0;
@@ -682,7 +680,7 @@ void game_frame(::Ctx *c) {
                 if(smashing) aim::begin_vr_strike(now,smash_target,world_eye,world_direction);
                 pulse(hid::btn(hid::kBtnZR), now,h);
                 if (leafage) {
-                    // The native move follows the aiming controller, not the sideways velocity of the whip.
+                    // The native move and the visible lash share the head-selected ray, held at action start.
                     g.lash_target_valid[h] = ray&&aim::begin_vr_strike(now,g.lash_target[h],world_eye,world_direction);
                     if(g.lash_target_valid[h]) {
                         // Stop on the near face instead of passing through the middle of the block.
@@ -691,7 +689,7 @@ void game_frame(::Ctx *c) {
                         if(extent>50)for(int i=0;i<3;++i)g.lash_target[h][i]+=(world_eye[i]-g.lash_target[h][i])*(50.f/extent);
                     }
                     g.lash_ns[h] = now;
-                    g.lash_dir[h] = aim.valid ? norm(forward) : norm(v);
+                    g.lash_dir[h] = norm(forward);
                 }
                 g.cut_cooldown = now + (smashing ? 120000000ull : 450000000ull);
                 if(smashing) {g.punch_ready[h]=false;g.punch_contact[h]=p;g.punch_direction[h]=norm(v);g.pulse_until=now+50000000ull;}

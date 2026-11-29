@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: aim first-person moves with head look, smooth Leafage waves and disable camera obstruction cutouts throughout ability animations.
+
 - VR: toggle transformed tools with grip clicks, offer half-refresh pacing for compositor spacewarp and use the native album shutter from the tracked camera while retaining headset stereo.
 
 - VR: align floating device draws, soften shorter vine waves, add a tracked live-preview camera, restore first-person Surf and offer hardware fixed foveated shading.

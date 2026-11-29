@@ -170,7 +170,7 @@ uint64_t follow_camera(uint64_t ch) {
 View live_view(uint64_t cam) {
     if (qpc::now_ns() < g.gesture_until) return g.gesture;
     View tracked;
-    if (vr_camera::aim_ray(tracked.eye, tracked.dir)) return tracked;
+    if (vr_camera::aim_ray(tracked.eye, tracked.dir, vr_camera::first_person_active())) return tracked;
     const view_offset::Offset vo = view_offset::get(0);   // the follow camera is the first player's
     const float fx = rd<float>(cam + kEye), fy = rd<float>(cam + kEye + 4), fz = rd<float>(cam + kEye + 8);
     View v;
@@ -549,7 +549,7 @@ bool aim::begin_vr_strike(uint64_t now_ns, float target[3], const float *eye, co
     View view;
     if(eye&&direction) {
         for(int i=0;i<3;++i) {if(!std::isfinite(eye[i])||!std::isfinite(direction[i]))return false;view.eye[i]=eye[i];view.dir[i]=direction[i];}
-    } else if (!vr_camera::aim_ray(view.eye, view.dir)) return false;
+    } else if (!vr_camera::aim_ray(view.eye, view.dir, vr_camera::first_person_active())) return false;
     RayHit hit;
     if (!camera_ray(view, player, hit, g.reach, false)) return false;
     target[0] = hit.x * 100.f - 102350.f;

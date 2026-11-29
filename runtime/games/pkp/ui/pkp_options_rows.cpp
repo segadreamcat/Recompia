@@ -339,7 +339,7 @@ const Row kVr[] = {
     key_row("VR Petting Rumble", "Gentle feedback while moving a tracked hand against a nearby creature. Does not change its friendship or start dialogue.", settings::Key::VrPetting),
     key_row("VR Tracked Arms", "Purple hands follow controller grip poses; arms connect to estimated shoulders in first person.", settings::Key::VrHands),
     key_row("VR Wrist Display", "Selected move on the left wrist. Bring the right hand close, hold its trigger and swipe sideways to change moves.", settings::Key::VrWrist),
-    key_row("VR Physical Moves", "Click grip to toggle that hand's tool. It stays enabled at your back or pocket; click off before grabbing devices. Swing Cut/Leafage, punch Rock Smash, or circle both hands for Rototiller. Trigger still works.", settings::Key::VrWhipCast),
+    key_row("VR Physical Moves", "Look at the target block. Click grip to toggle that hand's tool. It stays enabled at your back or pocket; click off before grabbing devices. Swing Cut/Leafage, punch Rock Smash, or circle both hands for Rototiller. Trigger still works.", settings::Key::VrWhipCast),
     key_row("VR HUD Size", "In-world HUD size about the centre of the view. 55% brings edge widgets into both eyes. Menus keep their normal size.", settings::Key::VrHudScale, .05, "%.0f%%", 100),
     key_row("VR Sharpness", "Sharpens the actual headset eye images. Start at 65%; lower it if edges shimmer. Does not change render resolution.", settings::Key::VrSharpness, .05, "%.0f%%", 100, "Off"),
     key_row("VR First Person", "Right-stick click or F11 switches between first person and the normal follow-camera position.", settings::Key::VrFirstPerson),

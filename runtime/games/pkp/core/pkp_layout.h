@@ -355,7 +355,7 @@ constexpr uint32_t kErrorSessionLost = 0x80401103;
 
 // ObstructorClip's native shader binding and its two-vector parameter data.
 constexpr uint64_t kObstructorBind = 0x17f53c0, kObstructorBindSlot = 0x339d058;
-constexpr uint64_t kObstructorData = 0x18, kObstructorRadius = 0x18;
+constexpr uint64_t kObstructorData = 0x18, kObstructorRadius = 0x18, kObstructorTarget = 0x30;
 constexpr size_t kObstructorBindingBytes = 0x38, kObstructorDataBytes = 0x40;
 constexpr uint64_t kObstructorRegisterIndex = 0x28, kObstructorStateRegisters = 0x30;
 constexpr uint64_t kObstructorRegisterStride = 0x80, kObstructorRegisterRadius = 0xd0;
