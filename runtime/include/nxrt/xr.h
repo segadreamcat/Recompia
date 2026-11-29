@@ -94,8 +94,13 @@ void set_shortcuts_enabled(bool enabled);
 void set_head_steering(bool enabled);
 // Show native panel images on a held screen over the last world pair. -1 restores ordinary presentation.
 void attach_panel(int hand, float width);
+// Render application spatial geometry with the live native panel as picture 1,
+// on a transparent stereo layer over the last world pair.
+void set_spatial_panel(bool enabled);
 // Contrast-adaptive sharpening of world eye images before headset handoff; 0 disables it.
 void set_sharpness(float amount);
+void set_foveation(bool enabled);
+bool foveation_enabled();
 uint32_t take_commands();
 // A PNG of exactly what the headset shows the left eye (the game picture with the hands, watch and other spatial pieces drawn in, cropped
 // to the lens's visible region). Any thread; the next world-mode eye image is copied and written on a worker. False when one is pending.

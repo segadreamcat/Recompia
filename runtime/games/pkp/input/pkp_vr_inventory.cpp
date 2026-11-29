@@ -12,6 +12,7 @@
 #include "nxrt/spatial_grab.h"
 #include "nxrt/xr.h"
 #include "render/pkp_vr_handset.h"
+#include "render/pkp_vr_photo.h"
 #include "render/pkp_vr_tool_mesh.h"
 #include "ui/pkp_menu.h"
 #include <algorithm>
@@ -26,6 +27,7 @@ struct State {
     int hand = 0;
     bool tip_valid[2] = {}, grab_was[2] = {}, trigger_was[2] = {};
     spatial::Grabbable object;
+    bool align_draw = false;
     spatial::Vec3 stow_front;
     spatial::Vec3 tip[2];
     uint64_t base = 0;
@@ -42,8 +44,10 @@ void close() {
     if (g.mode != Mode::Closed)
         NXLOG_I("vr", "back bag: closed from mode %d", static_cast<int>(g.mode));
     g.mode = Mode::Closed;
+    vr_photo::end();
     g.panel = {};
     g.object.clear();
+    g.align_draw = false;
     g.open_since = 0;
     xr::attach_panel(-1, 0);
 }
@@ -113,6 +117,7 @@ void game_frame(::Ctx*) {
         else if (!behind[g.hand]) {
             press(hid::kBtnX, now);
             g.mode = Mode::Bag;
+            g.align_draw = true;
             const spatial::Vec3 normal{-fx, 0, -fz};
             const spatial::RigidPose pose{
                 spatial::vec(holding.grip.pos) + spatial::Vec3{0, .02f, 0} - normal * .08f, {-fz, 0, fx}, {0, 1, 0}, normal};
@@ -136,8 +141,18 @@ void game_frame(::Ctx*) {
             const auto hv = xr::hand_view(owner);
             if (!hv.grip.valid || hv.squeeze < .35f) {
                 g.object.release();
+                g.align_draw = false;
                 NXLOG_I("vr", "back bag: released in place");
             } else {
+                if (g.align_draw) {
+                    const auto normal = spatial::norm(spatial::vec(head.center) - (spatial::vec(hv.grip.pos) + spatial::Vec3{0, .12f, 0}));
+                    const auto right = spatial::norm(spatial::cross({0, 1, 0}, normal));
+                    const auto up = spatial::cross(normal, right);
+                    const spatial::RigidPose pose{spatial::vec(hv.grip.pos) + up * .02f - normal * .08f, right, up, normal};
+                    g.object.hold(owner, spatial::vec(hv.grip.pos), hv.grip.quat, pose);
+                    if ((g.open_since && now - g.open_since > 500000000ull) || now - g.since > 1500000000ull)
+                        g.align_draw = false;
+                }
                 g.object.follow(spatial::vec(hv.grip.pos), hv.grip.quat);
                 const auto d = spatial::vec(hv.grip.pos) - spatial::vec(head.center);
                 if (d.x * fx + d.z * fz > 0)
@@ -166,6 +181,7 @@ void game_frame(::Ctx*) {
             g.hand = h;
             g.stow_front = spatial::vec(hv.grip.pos) - spatial::vec(head.center);
             acquired[h] = true;
+            g.align_draw = false;
             xr::haptic(h, .18f, .03f);
             NXLOG_I("vr", "back bag: grabbed frame with hand %d", h);
             break;
@@ -235,10 +251,15 @@ void game_frame(::Ctx*) {
     if (g.mode == Mode::CameraWait && now - g.since > 350000000ull && g_playing && !menu_has_selection()) {
         // Let the clean world replace the bag image before keeping it as the photo
         // backdrop.
-        xr::attach_panel(g.hand, .45f);
+        if (!vr_photo::begin(g.hand)) {
+            close();
+            notices::post("vr-camera", "Bring the camera hand forward and try again.", 3);
+            return;
+        }
         press(hid::kBtnMinus, now);
         g.mode = Mode::Camera;
         NXLOG_I("vr", "back bag: opening held photo camera");
+        notices::post("vr-camera","Camera: move your hand to aim. Either trigger takes a photo; B puts it away.",5);
         g.since = now;
         g.seen_menu = false;
     }
@@ -258,6 +279,7 @@ void game_frame(::Ctx*) {
         const bool trigger = other.trigger > .6f || holding.trigger > .6f;
         if (trigger && !g.trigger && now - g.since > 500000000ull) {
             press(hid::kBtnA, now);
+            vr_photo::capture();
             xr::haptic(g.hand, .28f, .035f);
             NXLOG_I("vr", "held photo camera: shutter pressed");
         }

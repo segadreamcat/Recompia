@@ -2,6 +2,7 @@
 // Render passes of the replay: dynamic rendering begun lazily on the current targets, ended with or without a barrier (tracked barriers).
 #include "nvn_replay_internal.h"
 #include "nxrt/diag.h"
+#include "extras/foveation.h"
 
 namespace nxrt::nvn::be::gpu {
 namespace replay {
@@ -353,6 +354,8 @@ bool ensure_pass(bool depth_ro, uint8_t fbl) {
         if (P.has_stencil) ri.pStencilAttachment = &stencil;
     }
     (void)last;
+    if (have_depth && last >= 2 && P.layers == 1 && P.samples == 1 && extent.width >= 800 && extent.height >= 800)
+        ri.pNext = extras::foveation_attachment(device(), F->cb, extent);
     gstamp("pass setup");
     vkCmdBeginRendering(F->cb, &ri);
     P.open = true;

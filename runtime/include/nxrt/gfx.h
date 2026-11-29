@@ -108,6 +108,7 @@ struct FormatCheckStats {
 };
 
 struct DeviceFeatures {
+    bool fragment_shading_rate = false; // attachment rate images and 2x2 fragments supported
     bool bc = false, astc_ldr = false, etc2 = false;          // textureCompression*: enabled on the device
     bool sampler_anisotropy = false, independent_blend = false, depth_clamp = false, fill_mode_non_solid = false;
     bool timeline_semaphore = false, dynamic_rendering = false, synchronization2 = false;

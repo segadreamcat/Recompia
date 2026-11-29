@@ -25,6 +25,8 @@ struct State {
     bool grip[2] = {}, owned[2] = {}, tip_valid[2] = {}, armed = true, home = true;
     V tip[2], center, right, up, normal, screen;
     Grabbable object;
+    bool align_draw = false, layout_candidate = true;
+    uint64_t layout_since = 0;
     V stow_front, forward{0, 0, -1};
     int hand = 0;
     float width = .30f, height = .42f, screen_width = .24f, screen_height = .28f;
@@ -41,6 +43,9 @@ void close() {
     g.free_since = 0;
     g.mode = Mode::Closed;
     g.object.clear();
+    g.align_draw = false;
+    g.home = g.layout_candidate = true;
+    g.layout_since = 0;
     g.hover = false;
     g.shell = 0;
     g.shell_since = 0;
@@ -107,6 +112,7 @@ void game_frame(::Ctx*) {
         if (d.y > -.35f || dot(d, forward) > .3f) {
             press(hid::kBtnPlus, now);
             g.mode = Mode::Opening;
+            g.align_draw = true;
             const V approximate = vec(holding.grip.pos) + V{0, .12f, 0};
             const V normal = norm(vec(head.center) - approximate);
             V right = cross({0, 1, 0}, normal);
@@ -163,8 +169,18 @@ void game_frame(::Ctx*) {
         const auto hv = xr::hand_view(owner);
         if (!hv.grip.valid || hv.squeeze < .35f) {
             g.object.release();
+            g.align_draw = false;
             NXLOG_I("vr", "pocket phone: released in place");
         } else {
+            if (g.align_draw) {
+                const V normal = norm(vec(head.center) - (vec(hv.grip.pos) + V{0, .12f, 0}));
+                V right = cross({0, 1, 0}, normal);
+                right = spatial::length(right) > .1f ? norm(right) : norm(cross(forward, normal));
+                const V up = cross(normal, right);
+                g.object.hold(owner, vec(hv.grip.pos), hv.grip.quat, {vec(hv.grip.pos) + up * .13f - normal * .02f, right, up, normal});
+                if ((g.shell_since && now - g.shell_since > 500000000ull) || now - g.since > 1500000000ull)
+                    g.align_draw = false;
+            }
             g.object.follow(vec(hv.grip.pos), hv.grip.quat);
             const V d = vec(hv.grip.pos) - vec(head.center);
             if (dot(d, forward) > 0)
@@ -195,6 +211,7 @@ void game_frame(::Ctx*) {
             g.hand = h;
             g.stow_front = vec(hv.grip.pos) - vec(head.center);
             acquired = true;
+            g.align_draw = false;
             xr::haptic(h, .18f, .03f);
             NXLOG_I("vr", "pocket phone: grabbed case with hand %d", h);
             break;
@@ -202,7 +219,15 @@ void game_frame(::Ctx*) {
     float opening = g.shell_since ? std::clamp(static_cast<float>(now - g.shell_since) * 1e-9f / .35f, 0.f, 1.f) : 0.f;
     opening = opening * opening * (3 - 2 * opening);
     g.shell = g.mode == Mode::Closing ? 1 - opening : opening;
-    g.home = menu_touch::phone_home();
+    const bool home = menu_touch::phone_home();
+    if (home != g.layout_candidate) {
+        g.layout_candidate = home;
+        g.layout_since = now;
+    }
+    if (home != g.home && now - g.layout_since > 200000000ull) {
+        g.home = home;
+        g.armed = false;
+    }
     g.width = g.home ? .30f : .46f;
     g.height = g.home ? .42f : .37f;
     g.screen_width = g.home ? .25f : .41f;
@@ -314,8 +339,8 @@ void vr_handset::draw(xr::SpatialScene& scene) {
     writer.rounded_box(g.screen - g.normal * .003f, g.right, g.up, g.screen_width + .014f, g.screen_height + .014f, .004f, .009f,
                        {.018f, .023f, .03f});
     if (g.shell > .85f)
-        quad(g.screen, g.screen_width, g.screen_height, {1, 1, 1}, 2);
-    float* r = scene.picture_rect + 4;
+        quad(g.screen, g.screen_width, g.screen_height, {1, 1, 1}, 1);
+    float* r = scene.picture_rect;
     const float scale = static_cast<float>(settings::get_double(settings::Key::VrHudScale));
     const float cx = g.home ? 1200.f / 1920 : 0, cy = g.home ? 280.f / 1080 : 0, cw = g.home ? 720.f / 1920 : 1,
                 ch = g.home ? 800.f / 1080 : 1;

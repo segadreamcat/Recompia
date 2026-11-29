@@ -5,6 +5,7 @@
 // compute_prewarm) and in the background when the game sets a compute program ([nvn] async_compute); a dispatch whose pipeline is missing in
 // play is skipped only when the CPU cannot read what it writes (do_dispatch, nvn_replay.cpp). A VkPipelineCache persists between runs
 // ([nvn] pipeline_cache, default "pipeline_cache.bin").
+#include "extras/foveation.h"
 #include "nvn_pipeline.h"
 
 #include <algorithm>
@@ -1001,6 +1002,8 @@ VkPipeline build_graphics_pipeline(const GraphicsKey& key, const ProgLayout& lay
     ri.stencilAttachmentFormat = static_cast<VkFormat>(key.stencil_format);
 
     VkGraphicsPipelineCreateInfo gi = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &ri};
+    VkPipelineFragmentShadingRateStateCreateInfoKHR rate{};
+    extras::foveation_pipeline(device(), gi, rate);
     gi.stageCount = ns;
     gi.pStages = stages;
     gi.pVertexInputState = &vi;

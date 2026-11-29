@@ -86,9 +86,15 @@ void attach_panel(int hand, float width) {
     s().held_panel_width = std::clamp(width, .2f, 1.f);
     s().panel_attach_ns = qpc::now_ns();
 }
+void set_spatial_panel(bool enabled) {
+    if(enabled && !s().spatial_panel.load())s().spatial_panel_since.store(qpc::now_ns());
+    s().spatial_panel.store(enabled);
+}
 void set_head_steering(bool enabled) { s().head_steering.store(enabled, std::memory_order_relaxed); }
 void set_shortcuts_enabled(bool enabled) { s().shortcuts_enabled.store(enabled, std::memory_order_relaxed); }
 void set_sharpness(float amount) { s().sharpness.store(std::clamp(amount, 0.f, 1.f), std::memory_order_relaxed); }
+void set_foveation(bool enabled) { s().foveation.store(enabled); }
+bool foveation_enabled() { return running() && s().world_mode.load() && s().foveation.load(); }
 uint32_t take_commands() { return s().commands.exchange(0, std::memory_order_relaxed); }
 Pad pad() {
     State& st = s(); Pad p;

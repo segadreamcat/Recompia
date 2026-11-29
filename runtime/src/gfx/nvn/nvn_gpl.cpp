@@ -18,6 +18,7 @@
 // part and teaches the prediction (the flags are added to the set that later programs get ahead).
 //
 // Pipelines whose exact key is in the key file are built whole by the prewarm (nvn_prewarm.cpp) and never reach this file.
+#include "extras/foveation.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -203,6 +204,8 @@ std::string fo_key(const GraphicsKey& key) {
 
 // ---- the four builders ------------------------------------------------------------------------------------------------------------
 VkPipeline create_part(VkGraphicsPipelineCreateInfo& gi, const char* what) {
+    VkPipelineFragmentShadingRateStateCreateInfoKHR rate{};
+    extras::foveation_pipeline(device(), gi, rate);
     gi.flags |= VK_PIPELINE_CREATE_LIBRARY_BIT_KHR;
     if (g_retain) gi.flags |= VK_PIPELINE_CREATE_RETAIN_LINK_TIME_OPTIMIZATION_INFO_BIT_EXT;
     VkPipeline p = VK_NULL_HANDLE;
@@ -574,6 +577,8 @@ void upgrade_main() {
                 lci.libraryCount = 4;
                 lci.pLibraries = j.parts;
                 VkGraphicsPipelineCreateInfo gi = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &lci};
+                VkPipelineFragmentShadingRateStateCreateInfoKHR rate{};
+                extras::foveation_pipeline(device(), gi, rate);
                 gi.flags |= VK_PIPELINE_CREATE_LINK_TIME_OPTIMIZATION_BIT_EXT;
                 gi.layout = j.layout->layout;
                 if (create_graphics_pipeline_tracked(vkdev(), pipeline_cache_handle(), &gi, &p) != VK_SUCCESS) p = VK_NULL_HANDLE;
@@ -858,6 +863,8 @@ VkPipeline gpl_link(const GraphicsKey& key, const ProgLayout& layout, std::share
         lci.libraryCount = 4;
         lci.pLibraries = parts;
         VkGraphicsPipelineCreateInfo gi = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &lci};
+        VkPipelineFragmentShadingRateStateCreateInfoKHR rate{};
+        extras::foveation_pipeline(device(), gi, rate);
         if (g_lto) gi.flags |= VK_PIPELINE_CREATE_LINK_TIME_OPTIMIZATION_BIT_EXT;
         gi.layout = layout.layout;
         const VkResult res = create_graphics_pipeline_tracked(vkdev(), pipeline_cache_handle(), &gi, &pipe);

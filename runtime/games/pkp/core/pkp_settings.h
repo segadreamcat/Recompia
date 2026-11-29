@@ -41,6 +41,7 @@ enum class Key : uint8_t {
     VrHeadSteering,
     VrShortcuts,
     VrSharpness,
+    VrFoveated,
     VrPetting,
     VrHands,
     VrBreathInhale,

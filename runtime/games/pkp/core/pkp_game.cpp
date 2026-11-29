@@ -33,6 +33,7 @@
 #include "ui/pkp_save_now.h"
 #include "render/pkp_shoulder_camera.h"
 #include "render/pkp_vr_camera.h"
+#include "render/pkp_vr_photo.h"
 #include "render/pkp_vr_obstruction.h"
 #include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_hands.h"
@@ -119,7 +120,7 @@ constexpr Entry kEntries[] = {
     port(&kTaaProbeFeature),
 #endif
     port(&kShoulderCameraFeature),
-    port(&kVrControlsFeature), port(&kVrAvatarFeature), port(&kVrCameraFeature), port(&kVrObstructionFeature), port(&kVrHandsetFeature), port(&kVrInventoryFeature), port(&kVrBreathFeature), port(&kVrHandsFeature), port(&kVrPettingFeature), port(&kVrUnlockFeature),   // PokopiaVR: after the shoulder camera, so the headset's view is the one in the block
+    port(&kVrControlsFeature), port(&kVrAvatarFeature), port(&kVrCameraFeature), port(&kVrObstructionFeature), port(&kVrHandsetFeature), port(&kVrInventoryFeature), port(&kVrPhotoFeature), port(&kVrBreathFeature), port(&kVrHandsFeature), port(&kVrPettingFeature), port(&kVrUnlockFeature),   // PokopiaVR: after the shoulder camera, so the headset's view is the one in the block
     mod(&kJumpFeature, JumpMomentum), mod(&kAimFeature, CameraAim), port(&kAimDebugFeature), mod(&kTitleFeature, TitleQuit), mod(&kSortFeature, InventorySort),
     mod(&kBoxTabsFeature, BoxTabs),   // shares Sort's screen frame; both hooks let the game frame run
     mod(&kCraftFeature, CraftSearch), mod(&kItemEditFeature, ItemEditor), mod(&kPokemonCapFeature, PokemonCap), mod(&kSaveNowFeature, SaveNow),

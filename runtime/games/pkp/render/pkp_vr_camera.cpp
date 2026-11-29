@@ -8,6 +8,7 @@
 // copied the old lens, which makes props and terrain separate as the head tilts (the same constraint as pkp_aspect.cpp).
 #include "render/pkp_vr_camera.h"
 #include "render/pkp_vr_avatar.h"
+#include "render/pkp_vr_photo.h"
 
 #include <atomic>
 #include <cmath>
@@ -75,12 +76,11 @@ struct State {
     // one OpenXR frame's camera: both eyes from the same character position and yaw (the game moves between the two eye frames)
     std::atomic<bool> playing{false};
     std::atomic<bool> selection_menu{false};
-    bool scene_seen = false, scripted = false, world = false, swimming = false, swim_aligned = false;
+    bool scene_seen = false, scripted = false, world = false, swimming = false;
     bool first_person = true;
     bool latched = false;
     uint64_t latched_frame = 0, reference_epoch = 0;
-    bool origin_valid = false, ride_yaw_valid = false;
-    float ride_head_yaw = 0;
+    bool origin_valid = false;
     float origin[3] = {};
     std::mutex aim_mutex;
     bool aim_valid = false;
@@ -157,7 +157,6 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         std::memcpy(g.origin, e.center, sizeof g.origin);
         g.reference_epoch = e.reference_epoch;
         g.origin_valid = true;
-        g.ride_yaw_valid = false;
         g.latched = false;
     }
     if (!g.latched || e.frame != g.latched_frame) {
@@ -188,16 +187,6 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
                        point[1]+static_cast<float>(settings::get_double(settings::Key::VrSwimHeight))*100.f,
                        point[2]+std::cos(body_heading)*forward};
         }
-        if(riding && g.swim_aligned) {
-            if(!g.ride_yaw_valid) {
-                const V3 local = rotate(e.quat,{0,0,-1});
-                g.ride_head_yaw = std::atan2(-local.x,-local.z);
-                g.ride_yaw_valid = true;
-            }
-            // The seat and reference-space hands/head turn with the mount; physical head look remains relative to that seat.
-            const float rider_yaw = body_heading + 3.14159265359f - g.ride_head_yaw;
-            g.yaw_s = std::sin(rider_yaw); g.yaw_c = std::cos(rider_yaw);
-        } else g.ride_yaw_valid = false;
         g.anchor = first ? first_eye : V3{g.game[0], g.game[1], g.game[2]};
         g.latched_frame = e.frame;
         g.game_eye[0] = g.game[0], g.game_eye[1] = g.game[1], g.game_eye[2] = g.game[2];
@@ -282,6 +271,10 @@ int hook_view(::Ctx* c, uint64_t, void*) {
 }
 
 int hook_proj(::Ctx* c, uint64_t, void*) {
+    if (c->x[20] == view_block0() && vr_photo::place(c->x[20])) {
+        guest::call(c, g.base + kCameraRebuild, c->x[20], 1, 1, 0, 0, (c->x[31] - 0x800) & ~uint64_t{15});
+        return 0;
+    }
     // Scripted cameras use the same primary view handover. Retain their authored position and add the tracked view before renderer copies.
     if (g.scripted && g.world && c->x[20] == view_block0() && xr::running()) {
         place_view(c, c->x[20], false);
@@ -351,19 +344,6 @@ void game_frame(::Ctx* c) {
     if (vr_inventory::photo_panel()) world = false;
     const bool swimming=vr_avatar::swimming();
     if(swimming!=g.swimming) {g.swimming=swimming;NXLOG_I(kTag,"Surf form: %s; native body %s",swimming?"on":"off",swimming?"visible":"first-person fade");}
-    const bool first_person=settings::get_bool(settings::Key::VrFirstPerson);
-    if(!swimming||!first_person)g.swim_aligned=false;
-    if(swimming&&first_person&&!g.swim_aligned&&world&&follow&&g.valid&&g.latched) {
-        const auto head=xr::head_view();
-        if(head.valid) {
-            const V3 direction=yaw(rotate(head.quat,{0,0,-1}),g.yaw_s,g.yaw_c);
-            if(direction.x*direction.x+direction.z*direction.z>.01f) {
-                // Enter the native form facing the current view once. Head look and stick turn remain independent afterwards.
-                player_pose::face(g.base,player,std::atan2(direction.x,direction.z));
-                g.swim_aligned=true;
-            }
-        }
-    }
     g.scripted = scene && !follow;
     vr_avatar::update(c, world && follow && xr::running() && settings::get_bool(settings::Key::VrFirstPerson) && !vr_avatar::swimming());
     const bool restore = g.world && !world && g.valid;
@@ -396,7 +376,7 @@ void install(const FeatureInstall& in) {
 void remove() {
     xr::set_world_active(false);
     ui_layer::set_scale(1.f);
-    g.scene_seen = g.scripted = g.world = g.swimming = g.swim_aligned = false;
+    g.scene_seen = g.scripted = g.world = g.swimming = false;
     view_offset::set(0, 0, 0, 0);
     g.valid = false;
     g.playing.store(false, std::memory_order_relaxed);

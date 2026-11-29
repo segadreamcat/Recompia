@@ -28,6 +28,7 @@
 #include "vk_gauges.h"
 #include "vk_perf_facts.h"
 #include "extras/temporal.h"
+#include "extras/foveation.h"
 
 #if defined(__APPLE__)
 #include <dlfcn.h>
@@ -631,6 +632,7 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
         for (auto& e : dexts) if (!std::strcmp(e.extensionName, name)) return true;
         return false;
     };
+    VkPhysicalDeviceFragmentShadingRateFeaturesKHR afsr{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
     VkPhysicalDeviceVulkan11Features a11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
     VkPhysicalDeviceVulkan12Features a12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
     VkPhysicalDeviceVulkan13Features a13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
@@ -659,6 +661,7 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
         chain = feat_struct;
         return true;
     };
+    const bool x_fsr = add_ext(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME, &afsr);
     const bool x_fsi = add_ext(VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME, &afsi);
     const bool x_dcc = add_ext(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME, &adcc);
     const bool x_dce = add_ext(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME, &adce);
@@ -724,6 +727,8 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     avail.features.robustBufferAccess = VK_FALSE;
     VkPhysicalDeviceFeatures2& en = avail;
     const VkPhysicalDeviceFeatures& af = avail.features;
+    features_.fragment_shading_rate = x_fsr && afsr.pipelineFragmentShadingRate && afsr.attachmentFragmentShadingRate;
+    NXLOG_I(kTag,"attachment fragment shading rate: %s",features_.fragment_shading_rate?"available":"unavailable");
     features_.bc = af.textureCompressionBC;
     features_.astc_ldr = af.textureCompressionASTC_LDR;
     features_.etc2 = af.textureCompressionETC2;
@@ -935,6 +940,7 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
 Device::~Device() {
     xr::vk_shutdown(device_);
     if (device_ && !device_lost()) vkDeviceWaitIdle(device_);
+    extras::foveation_shutdown(*this);
     if (impl_) {
         if (impl_->once_fence) { vkDestroyFence(device_, impl_->once_fence, nullptr); vk_gauge_fences().sub(1); }
         if (impl_->once_pool) { vkDestroyCommandPool(device_, impl_->once_pool, nullptr); vk_gauge_command_pools().sub(1); }

@@ -154,7 +154,7 @@ void set_spatial_scene(const SpatialScene &scene) {
 }
 namespace detail {
 constexpr int32_t kPicture = 1536;   // side of one band of the live picture image (the whole 2D layer stays readable)
-void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, StageImage &target, const Tag &tag, const VkImage *background, const VkRect2D *excluded, bool flip_y) {
+void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, StageImage &target, const Tag &tag, const VkImage *background, const VkRect2D *excluded, bool flip_y, bool transparent) {
     if (!tag.world)
         return;
     if (eye == 0) {
@@ -165,8 +165,16 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
         std::copy_n(g.pending.picture_rect,8,pair.picture_rect);
     }
     const SpatialScene &scene = g.pairs[slot];
-    if (!scene.count || !init(device, target.format))
+    if (!scene.count || !init(device, target.format)) {
+        if(transparent) {
+            barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
+            const VkClearColorValue clear{{0,0,0,0}};
+            const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+            vkCmdClearColorImage(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&clear,1,&range);
+            barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+        }
         return;
+    }
     const int index = slot * 2 + eye;
     Slot &out = g.slots[index];
     const VkDevice d = device.device();
@@ -262,6 +270,13 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
         bl.srcOffsets[0]={0,flip_y?h:0,0};bl.srcOffsets[1]={w,flip_y?0:h,1};
         bl.dstOffsets[0]={e.offset.x,e.offset.y,0};bl.dstOffsets[1]={e.offset.x+w,e.offset.y+h,1};
         vkCmdBlitImage(cb,background[r],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&bl,VK_FILTER_NEAREST);
+        barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+    }
+    if (transparent) {
+        barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
+        const VkClearColorValue clear{{0,0,0,0}};
+        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+        vkCmdClearColorImage(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&clear,1,&range);
         barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
     }
     // Opaque triangles use the pass's depth buffer. Stream directly into the persistent upload buffer.

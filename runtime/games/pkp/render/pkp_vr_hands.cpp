@@ -13,6 +13,7 @@
 #include "input/pkp_aim.h"
 #include "input/pkp_vr_inventory.h"
 #include "render/pkp_vr_handset.h"
+#include "render/pkp_vr_photo.h"
 #include "render/pkp_vr_backpack.h"
 #include "input/pkp_vr_breath.h"
 #include "render/pkp_vr_camera.h"
@@ -204,7 +205,7 @@ void glove(const HandFrame &f, const xr::HandView &h, float squash = 1) {
 // Keep the holding palm behind the case; the free hand retains its exact interactive fingertip pose.
 void held_glove(HandFrame f,xr::HandView hv) {
     const int phone=vr_handset::holding_hand();const auto bag=vr_inventory::panel();
-    const bool holding=phone==f.side || (bag.active&&bag.hand==f.side);
+    const bool holding=phone==f.side || (bag.active&&bag.hand==f.side) || vr_photo::holding_hand()==f.side;
     if(holding){hv.squeeze=.65f;hv.trigger=.15f;}
     if(phone==f.side){float offset[3];vr_handset::holding_offset(offset);f.origin=f.origin+vec(offset);}
     glove(f,hv);
@@ -335,6 +336,7 @@ void blade(const HandFrame &f, float grow = 1) {
 // around and glides back in front once the head has turned well away. The move wheel, already on the watch, is left out of it.
 // [vr] ui_distance and ui_width in metres, ui_follow the head turn (degrees) that brings it back in front.
 void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const float *hole) {
+    if(vr_photo::active()) { vr_photo::draw(g.scene); return; }
     if(vr_handset::active()) { vr_handset::draw(g.scene); return; }
     const auto panel=vr_inventory::panel();
     if(panel.active) { vr_backpack::draw(g.scene,panel); return; }
@@ -398,7 +400,7 @@ void hud_band(float out[4]) {
 // Leafage uses a continuous cubic curve with shared mesh rings. The tip follows with a short,
 // time-based lag, while the root stays attached to the hand. No independently swinging links.
 void vine(const HandFrame &f, int h, float grow, uint64_t now) {
-    static const float reach = vr_value("vine_length", 1.3, 0.3, 3.0);
+    static const float reach = vr_value("vine_length", .85, 0.3, 3.0);
     static uint64_t last[2] = {};
     const float dt = last[h] ? std::clamp(static_cast<float>(now - last[h]) * 1e-9f, 0.f, .05f) : .011f;
     last[h] = now;
@@ -428,13 +430,13 @@ void vine(const HandFrame &f, int h, float grow, uint64_t now) {
     side = norm(side);
     const V wave_side = side;
     const float wave_time = static_cast<float>(std::fmod(now * 1e-9, 2 * kPi / 2.6));
-    const float amplitude = .045f * grow * (1 - .90f * lash);
+    const float amplitude = .035f * grow * (1 - .90f * lash);
     for (int i = 0; i < kVineN; ++i) {
         const float u = static_cast<float>(i) / (kVineN - 1), v = 1 - u;
         const float envelope = std::sin(kPi * u), denv = kPi * std::cos(kPi * u);
-        const float phase = 6 * kPi * u - 2.6f * wave_time + h * 1.4f;
+        const float phase = 3 * kPi * u - 2.6f * wave_time + h * 1.4f;
         const V wave = wave_side * (std::sin(phase) * amplitude * envelope);
-        const V dwave = wave_side * ((denv * std::sin(phase) + envelope * 6 * kPi * std::cos(phase)) * amplitude);
+        const V dwave = wave_side * ((denv * std::sin(phase) + envelope * 3 * kPi * std::cos(phase)) * amplitude);
         const V center = root * (v*v*v) + c1 * (3*v*v*u) + c2 * (3*v*u*u) + tip * (u*u*u) + wave;
         const V tangent = norm((c1-root) * (3*v*v) + (c2-c1) * (6*v*u) + (tip-c2) * (3*u*u) + dwave);
         // Transport the cross section along the bend instead of restarting each cylinder's frame.
@@ -496,7 +498,7 @@ void game_frame(::Ctx *c) {
         vr_inventory::fingertip(h,point,f.valid);
     }
     const bool active =
-        xr::running() && head.valid && (g.playing || (g.tilling && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !menu_has_selection() && !vr_avatar::swimming();
+        xr::running() && head.valid && (g.playing || (g.tilling && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !vr_inventory::busy() && !menu_has_selection() && !vr_avatar::swimming();
     if (!active) {
         reset_interaction();
         // menus and conversations (the game does not count those as play): no hands, but the 2D layer still floats in the world
@@ -512,7 +514,7 @@ void game_frame(::Ctx *c) {
             hud_band(hud);
             std::copy(hud, hud + 4, g.scene.picture_rect + 4);
             hud_sheet(head, now, hud, nullptr);
-            if((vr_handset::active() || vr_inventory::panel().active) && !vr_avatar::swimming()) {
+            if((vr_handset::active() || vr_inventory::panel().active || vr_photo::active()) && !vr_avatar::swimming()) {
                 if(left_frame.valid)held_glove(left_frame,left);
                 if(right_frame.valid)held_glove(right_frame,right);
             }
