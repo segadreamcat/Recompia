@@ -359,6 +359,12 @@ constexpr uint64_t kObstructorData = 0x18, kObstructorRadius = 0x18, kObstructor
 constexpr size_t kObstructorBindingBytes = 0x38, kObstructorDataBytes = 0x40;
 constexpr uint64_t kObstructorRegisterIndex = 0x28, kObstructorStateRegisters = 0x30;
 constexpr uint64_t kObstructorRegisterStride = 0x80, kObstructorRegisterRadius = 0xd0;
+// Render manager: fixed 10,000-slot pool, primary-camera distance fade independent
+// of the general fade timers and authored opacity (native getter main+0x8f0dd8).
+constexpr uint64_t kRenderManagerGot = 0x3483e08, kRenderObjects = 0xec670;
+constexpr size_t kRenderObjectCount = 10000, kRenderObjectBytes = 0x1e0;
+constexpr uint64_t kRenderObjectId = 0xc4, kRenderObjectModel = 0xc8, kRenderObjectFlags = 0xfc;
+constexpr uint64_t kRenderCameraFade = 0xf0, kRenderCameraSubmit = 0x8cc124;
 // Native move-wheel skill used by the physical Rototiller hands.
 constexpr uint8_t kRototillerSkill = 2;
 

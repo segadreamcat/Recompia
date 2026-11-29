@@ -10,6 +10,7 @@
 #include "render/pkp_vr_camera.h"
 #include <atomic>
 #include <cmath>
+#include <vector>
 namespace nxrt::games::pkp {
 namespace {
 struct State {
@@ -65,12 +66,83 @@ void attach() {
     guest::wr<uint64_t>(slot, g.thunk);
     NXLOG_I("vr", "first-person camera obstruction binder attached");
 }
-void install(const FeatureInstall& in) { g.base = in.base; }
+// Distance fading is computed on the CPU before material selection. A shader-only
+// cutout fix cannot recover objects already omitted at zero opacity.
+struct FadeOwner {
+    uint64_t object, model;
+    uint32_t id;
+    float intensity;
+};
+std::vector<FadeOwner> fades;
+uint64_t fade_pool = 0;
+bool fade_applied = false, fade_logged = false;
+uint64_t render_pool() {
+    const uint64_t root = guest::deref(guest::deref(g.base + layout::kRenderManagerGot));
+    return root ? root + layout::kRenderObjects : 0;
+}
+void restore_fades() {
+    // A new pool belongs to another scene. Never write into its retired allocation.
+    if (fade_pool && render_pool() == fade_pool) {
+        for (const auto& owner : fades) {
+            if (!guest::ok(owner.object, layout::kRenderObjectBytes))
+                continue;
+            if (guest::rd<uint32_t>(owner.object + layout::kRenderObjectId) == owner.id &&
+                guest::rd<uint64_t>(owner.object + layout::kRenderObjectModel) == owner.model &&
+                (guest::rd<uint32_t>(owner.object + layout::kRenderObjectFlags) & 2) &&
+                guest::rd<float>(owner.object + layout::kRenderCameraFade) == -1.f)
+                guest::wr<float>(owner.object + layout::kRenderCameraFade, owner.intensity);
+        }
+    }
+    fades.clear();
+    fade_pool = 0;
+    fade_applied = false;
+}
+int camera_ready(::Ctx* c, uint64_t, void*) {
+    if (!vr_camera::first_person_active()) {
+        restore_fades();
+        return 0;
+    }
+    if (fade_applied || !vr_camera::owns_projection(c->x[20]))
+        return 0;
+    const uint64_t pool = render_pool();
+    if (!guest::ok(pool, layout::kRenderObjectCount * layout::kRenderObjectBytes))
+        return 0;
+    fade_pool = pool;
+    fade_applied = true;
+    for (size_t i = 0; i < layout::kRenderObjectCount; ++i) {
+        const uint64_t object = pool + i * layout::kRenderObjectBytes;
+        if (!(guest::rd<uint32_t>(object + layout::kRenderObjectFlags) & 2))
+            continue;
+        const uint32_t id = guest::rd<uint32_t>(object + layout::kRenderObjectId);
+        const float intensity = guest::rd<float>(object + layout::kRenderCameraFade);
+        if (id == ~0u || !std::isfinite(intensity) || intensity < 0)
+            continue;
+        fades.push_back({object, guest::rd<uint64_t>(object + layout::kRenderObjectModel), id, intensity});
+        // Native negative sentinel bypasses ONLY view 0's camera-distance factor.
+        // Authored opacity (+f8), visibility reasons and view 1 remain untouched.
+        guest::wr<float>(object + layout::kRenderCameraFade, -1.f);
+    }
+    if (!fades.empty() && !fade_logged) {
+        NXLOG_I("vr", "first-person distance fading bypassed for %zu render objects; native opacity and visibility retained", fades.size());
+        fade_logged = true;
+    }
+    return 0;
+}
+void install(const FeatureInstall& in) {
+    g.base = in.base;
+    fades.reserve(512);
+    in.hooks.add_mid(in.base + layout::kRenderCameraSubmit, &camera_ready);
+}
 void game_frame(::Ctx*) {
+    // Return the native values before its simulation updates fade timers/requests.
+    // Override only after camera submission, before CPU opacity/material selection.
+    restore_fades();
     attach();
     g.active.store(vr_camera::first_person_active(), std::memory_order_relaxed);
 }
 void remove() {
+    restore_fades();
+    fade_logged = false;
     g.active = false;
     if (g.slot && guest::deref(g.slot) == g.thunk)
         guest::wr<uint64_t>(g.slot, g.original_address);

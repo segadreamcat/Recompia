@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: keep close trees and scenery visible in first person by bypassing native camera-distance fading before CPU material selection; restore native values before simulation and outside first person.
+
 - VR: aim first-person moves with head look, smooth Leafage waves and disable camera obstruction cutouts throughout ability animations.
 
 - VR: toggle transformed tools with grip clicks, offer half-refresh pacing for compositor spacewarp and use the native album shutter from the tracked camera while retaining headset stereo.
