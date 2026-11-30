@@ -29,6 +29,8 @@ private:
         uint32_t art = 0;              // index into the art table
         std::string shown;             // the icon written there now, "" = the game's own pixels
         std::vector<uint8_t> saved;    // the art's blocks under it
+        std::vector<uint8_t> brand_saved;
+        bool branded = false;
     };
     struct Pixels {
         uint32_t art = 0;

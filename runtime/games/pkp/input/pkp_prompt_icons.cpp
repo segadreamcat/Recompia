@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Game layer, the icons button prompts are drawn with (pkp_prompt_icons.h).
 #include "input/pkp_prompt_icons.h"
+#include "input/pkp_vr_prompt_icons.h"
 
 #include <algorithm>
 #include <cmath>
@@ -99,7 +100,9 @@ const Image* Cache::get(const std::string& name, bool plated) {
     Image& im = images_[from_pack ? "pack:" + name : (plated ? name : "raw:" + name)];
     if (!im.tried) {
         im.tried = true;
-        if (from_pack) {
+        if (name.starts_with("@quest:"))
+            im = vr_prompt_icons::make(std::string_view(name).substr(7));
+        else if (from_pack) {
             const play::IconPack* pack = play::prompts_pack();
             const uint8_t* px = pack ? pack->find(name) : nullptr;
             if (px && pack->width() >= 8 && pack->height() >= 8) {
@@ -109,7 +112,8 @@ const Image* Cache::get(const std::string& name, bool plated) {
                 if (colourless(im)) plate(im, kGlyphPlate, kGlyphPlateAlpha, kGlyphRim);
                 NXLOG_I(kTag, "prompt icon %s: %ux%u from the pack", name.c_str(), im.w, im.h);
             } else im.rgba.clear();
-        } else if (!gfx::load_png_rgba(dir_ + name + ".png", &im.rgba, &im.w, &im.h) || im.w < 8 || im.h < 8) im.rgba.clear();
+        } else if (!gfx::load_png_rgba(dir_ + name + ".png", &im.rgba, &im.w, &im.h) || im.w < 8 || im.h < 8)
+            im.rgba.clear();
         else {
             if (plated) plate(im, kGlyphPlate, kGlyphPlateAlpha, kGlyphRim);
             NXLOG_I(kTag, "kbm icon %s.png: %ux%u", name.c_str(), im.w, im.h);

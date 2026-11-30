@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 #include <vector>
 namespace nxrt::games::pkp::vr_tool_mesh {
 namespace {
@@ -29,6 +32,17 @@ std::vector<Vertex> load(const char* path) {
     return data;
 }
 } // namespace
+std::span<const Vertex> food(uint32_t item) {
+    static std::unordered_map<uint32_t, std::vector<Vertex>> cache;
+    static std::mutex mutex;
+    const std::lock_guard lock(mutex);
+    if (!item || item > 8191)
+        return {};
+    auto [it, added] = cache.try_emplace(item);
+    if (added)
+        it->second = load(("assets/vr/food/" + std::to_string(item) + ".mesh").c_str());
+    return it->second;
+}
 std::span<const Vertex> rototiller(int hand) {
     static const auto left=load("assets/vr/rototiller-left.mesh"),right=load("assets/vr/rototiller-right.mesh");
     return hand ? right : left;

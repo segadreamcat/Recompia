@@ -17,6 +17,8 @@
 //     UI archive (0x00011c54) for that A disc, at four scales, found it nowhere else; other letters (B, X, Y) were looked for by sprite
 //     name only.
 #include "input/pkp_baked_prompts.h"
+#include "nxrt/xr.h"
+#include "ui/pkp_vr_title_badge.h"
 
 #include <algorithm>
 #include <chrono>
@@ -202,6 +204,16 @@ void BakedPrompts::sync(prompt_icons::Cache& icons, const std::string& icon) {
     const std::string want = !icon.empty() && icons.have(icon) ? icon : std::string();
     for (size_t i = 0; i < found_.size();) {
         Found& f = found_[i];
+        if (kArts[f.art].look == Look::Title && f.branded != xr::wanted()) {
+            using namespace vr_title_badge;
+            const bool ok = xr::wanted()
+                                ? gfx::texture_patch_bc7_by_id(f.tex, x, y, width, height, vr_title_badge::pixels().data(), &f.brand_saved)
+                                : gfx::texture_put_bc7_blocks_by_id(f.tex, x, y, width, height, f.brand_saved.data(), f.brand_saved.size());
+            if (ok) {
+                f.branded = xr::wanted();
+                NXLOG_I(kTag, "title VR badge: %s on texture #%u", f.branded ? "shown" : "restored", f.tex);
+            }
+        }
         if (f.shown == want) {
             ++i;
             continue;

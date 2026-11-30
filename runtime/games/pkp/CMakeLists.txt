@@ -131,6 +131,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/render/pkp_vr_hand_mesh.cpp"
         "${_pkp}/render/pkp_vr_feedback.cpp"
         "${_pkp}/render/pkp_vr_tool_mesh.cpp"
+        "${_pkp}/render/pkp_vr_food_mesh.cpp"
         "${_pkp}/render/pkp_vr_rototiller.cpp"
         "${_pkp}/render/pkp_vr_handset.cpp"
         "${_pkp}/render/pkp_vr_photo.cpp"
@@ -155,6 +156,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/input/pkp_jump.cpp"
         "${_pkp}/input/pkp_kbm.cpp"
         "${_pkp}/input/pkp_prompt_icons.cpp"
+        "${_pkp}/input/pkp_vr_prompt_icons.cpp"
         "${_pkp}/input/pkp_baked_prompts.cpp"
         # ui
         "${_pkp}/ui/pkp_menu.cpp"
@@ -177,6 +179,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/ui/pkp_key_guide.cpp"
         "${_pkp}/ui/pkp_cross_guide.cpp"
         "${_pkp}/ui/pkp_title.cpp"
+        "${_pkp}/ui/pkp_vr_title_badge.cpp"
         "${_pkp}/ui/pkp_sort.cpp"
         "${_pkp}/ui/pkp_box_tabs.cpp"
         "${_pkp}/ui/pkp_box_tabs_carry.cpp"

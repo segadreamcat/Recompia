@@ -13,6 +13,7 @@
 #include "nxrt/qpc.h"
 #include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_camera.h"
+#include "render/pkp_vr_food_mesh.h"
 #include "render/pkp_vr_hand_mesh.h"
 #include "render/pkp_vr_hands.h"
 #include "render/pkp_vr_handset.h"
@@ -53,6 +54,9 @@ bool food(::Ctx* c, uint64_t item, uint32_t* id = nullptr) {
         return false;
     const uint64_t record = items::record(c, g.base, value);
     if (!guest::ok(record + layout::kItemCategory, 1) || guest::rd<uint8_t>(record + layout::kItemCategory) != 7)
+        return false;
+    const uint16_t action = guest::rd<uint16_t>(record + layout::kItemUseAction);
+    if (action != layout::kEatFoodAction && action != layout::kEatMealAction)
         return false;
     if (id)
         *id = value;
@@ -156,6 +160,7 @@ void game_frame(::Ctx* c) {
         g.food = id;
         g.packed = packed;
         if (changed) {
+            vr_food_mesh::prepare(id);
             g.name = items::name(c, g.base, id);
             notices::post("vr-food",
                           "Holding " + g.name + ". Bring it to your mouth to eat, or reach to a Pokemon and click grip to offer one.", 5);
@@ -258,43 +263,8 @@ void vr_feeding::draw(xr::SpatialScene& scene) {
     const auto hand = hv.grip;
     if (!head.valid || !hand.valid)
         return;
-    MeshWriter w(scene);
     const Vec3 right = rotate(head.quat, {1, 0, 0}), up = rotate(head.quat, {0, 1, 0}), p = held_point(hv, g.hand);
-    // A compact, rounded fruit in the tracked palm (not the old orange cube).
-    // These lightweight meshes leave room for both articulated hands and the HUD.
-    const auto axis_x = rotate(hand.quat, {1, 0, 0}), axis_y = rotate(hand.quat, {0, 1, 0}), axis_z = rotate(hand.quat, {0, 0, 1});
-    auto lower = g.name;
-    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    Vec3 color{.85f, .19f, .12f}, scale{.038f, .036f, .036f};
-    if (lower.find("oran") != std::string::npos)
-        color = {.16f, .32f, .88f};
-    else if (lower.find("pecha") != std::string::npos)
-        color = {.96f, .49f, .59f};
-    else if (lower.find("rawst") != std::string::npos || lower.find("bean") != std::string::npos)
-        color = {.38f, .72f, .23f};
-    else if (lower.find("aspear") != std::string::npos)
-        color = {.93f, .76f, .18f};
-    else if (lower.find("bread") != std::string::npos) {
-        color = {.82f, .51f, .23f};
-        scale = {.052f, .025f, .03f};
-    }
-    auto surface = [&](int ring, int segment) {
-        const float latitude = 3.14159265f * ring / 8.f, longitude = 6.28318531f * segment / 12.f;
-        const float radius = std::sin(latitude) * (1.f + .04f * std::cos(5.f * longitude));
-        return p + axis_x * (radius * std::cos(longitude) * scale.x) + axis_y * (std::cos(latitude) * scale.y) +
-               axis_z * (radius * std::sin(longitude) * scale.z);
-    };
-    for (int i = 0; i < 8; ++i)
-        for (int j = 0; j < 12; ++j) {
-            const auto shade = color * (.68f + .25f * std::sin(3.14159265f * (i + .5f) / 8.f) + .07f * std::cos(j * .5235988f));
-            if (i > 0)
-                w.triangle(surface(i, j), surface(i + 1, j), surface(i, j + 1), shade);
-            if (i < 7)
-                w.triangle(surface(i, j + 1), surface(i + 1, j), surface(i + 1, j + 1), shade);
-        }
-    const auto stem = p + axis_y * (scale.y + .005f);
-    w.rounded_box(stem, axis_x, axis_y, .005f, .014f, .005f, .002f, {.32f, .19f, .07f});
-    w.triangle(stem, stem + axis_x * .018f + axis_y * .013f, stem + axis_x * .031f, {.25f, .65f, .13f});
+    vr_food_mesh::draw(scene, g.food, hv, g.hand, p);
     // The name follows the head for readability; the food follows the wrist.
     vr_widgets::text(scene, p - right * .075f - up * .06f, right, up, .0011f, g.name.substr(0, 22), {1, .9f, .6f});
 }

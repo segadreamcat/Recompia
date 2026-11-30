@@ -35,6 +35,9 @@
 #include "core/pkp_sprites.h"
 #include "input/pkp_baked_prompts.h"
 #include "input/pkp_prompt_icons.h"
+#include "input/pkp_vr_inventory.h"
+#include "input/pkp_vr_prompt_icons.h"
+#include "nxrt/xr.h"
 
 #include <windows.h>
 
@@ -104,6 +107,7 @@ constexpr std::array<int8_t, kMaxCode> unknown_codes() {
 
 struct State {
     uint64_t base = mem::kMainBase;
+    std::atomic<bool> playing{false};
     bool enabled = true;                             // [pkp] kbm_icons
     prompt_icons::Cache icons;                       // keyboard icons from <exe folder>/assets/kbm_icons/, pad icons from the pack
     BakedPrompts baked;                              // the A drawn into the game's art (game thread only)
@@ -270,11 +274,17 @@ void resolve_all(::Ctx* c, State& s, uint64_t mgr) {
 
 // What every glyph should show now, from the current settings and the prompt style that shows. Caller holds s.mu.
 void compute_want_locked(State& s) {
-    const play::PromptStyle eff = play::prompts_effective_style();
+    const play::PromptStyle eff = xr::wanted() ? play::PromptStyle::Keyboard : play::prompts_effective_style();
     s.eff = eff;
     std::array<Want, kSlots> want;
     std::string art;
-    if (eff == play::PromptStyle::Keyboard) {
+    if (xr::wanted()) {
+        const bool reach = s.playing && settings::get_bool(settings::Key::VrBackpack) && settings::get_bool(settings::Key::VrFirstPerson) &&
+                           !vr_inventory::busy();
+        for (int i = 0; i < kSlots; ++i)
+            want[i] = {vr_prompt_icons::label(i, reach), vr_prompt_icons::icon(i, reach)};
+        art = want[5].icon;
+    } else if (eff == play::PromptStyle::Keyboard) {
         for (int i = 0; i < kCodes; ++i) {
             play::InputId in;
             if (input_for_bits(s.settings, kCodeBit[i], &in)) want[i] = {label_of(in), icon_of(in)};
@@ -409,7 +419,7 @@ int hook_tag(::Ctx* c, uint64_t, void*) {
 void frame(::Ctx* c) {
     State& s = st();
     if (!s.enabled || (++s.frames % 30) != 0) return;
-    const play::PromptStyle eff = play::prompts_effective_style();
+    const play::PromptStyle eff = xr::wanted() ? play::PromptStyle::Keyboard : play::prompts_effective_style();
     // the art with an A drawn into it (title, challenge badge) is looked for while a style other than switch shows
     s.baked.scan(s.frames, eff != play::PromptStyle::Switch, static_cast<int>(eff));
     {
@@ -451,13 +461,15 @@ void settings_changed(const play::Settings& set) {
 void install(const FeatureInstall& in) {
     State& s = st();
     s.base = in.base;
-    s.enabled = settings::get_bool(settings::Key::KbmIcons);
+    s.enabled = settings::get_bool(settings::Key::KbmIcons) || xr::wanted();
     s.icons.set_dir(exe_dir() + "assets/kbm_icons/");
     in.hooks.add_mid(in.base + kTagCall, &hook_tag);
     NXLOG_I(kTag, "button prompts %s (keyboard icons from %s, pad icons from the prompt icon pack; the style is [prompts] style)",
             s.enabled ? "on" : "off ([pkp] kbm_icons = 0)", s.icons.dir().c_str());
     settings_changed(in.settings);
 }
+
+void play_frame(bool playing, double, play::GameFrame*) { st().playing = playing; }
 
 void status_text(char* buf, size_t n) {
     std::snprintf(buf, n, " kbm_tags=%llu kbm_texts=%llu kbm_patches=%llu", static_cast<unsigned long long>(st().tags.load()),
@@ -469,6 +481,7 @@ void status_text(char* buf, size_t n) {
 const Feature kKbmFeature = {
     .name = "kbm",
     .install = &install,
+    .frame = &play_frame,
     .game_frame = &frame,
     .settings_changed = &settings_changed,
     .status_text = &status_text,

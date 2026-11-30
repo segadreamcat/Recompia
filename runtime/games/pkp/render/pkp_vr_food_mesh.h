@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "nxrt/spatial_math.h"
+#include "nxrt/xr.h"
+#include <cstdint>
+namespace nxrt::games::pkp::vr_food_mesh {
+void prepare(uint32_t item);
+void draw(xr::SpatialScene& scene, uint32_t item, const xr::HandView& hand, int side, spatial::Vec3 center);
+} // namespace nxrt::games::pkp::vr_food_mesh

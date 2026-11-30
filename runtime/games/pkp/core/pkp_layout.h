@@ -77,6 +77,8 @@ constexpr size_t kDrawPane = 8;                    // draw object: the pane
 // u32: how many tables it holds (8-byte slots from +0x10; a table at off is there while this is above off / 8, pkp_tables.h).
 constexpr uint64_t kTableCount = 0x2b70;
 constexpr uint64_t kItemTable = 0x638;
+constexpr uint64_t kItemUseAction = 0x1e;
+constexpr uint16_t kEatFoodAction = 932, kEatMealAction = 939;
 constexpr uint64_t kItemNameId = 0x22;           // item record: u16 name id (1..kNameIdMax, for kNameOf)
 constexpr uint16_t kNameIdMax = 3000;
 
