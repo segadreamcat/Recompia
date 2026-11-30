@@ -7,6 +7,7 @@
 // The submit hook only observes the completed camera. Patching its projection here is too late: some passes already
 // copied the old lens, which makes props and terrain separate as the head tilts (the same constraint as pkp_aspect.cpp).
 #include "render/pkp_vr_camera.h"
+#include "input/pkp_vr_locomotion.h"
 #include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_photo.h"
 
@@ -169,8 +170,14 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         const float fl = std::sqrt(fx * fx + fz * fz);
         if (fl > 1e-3f && !vr_photo::active()) {
             // yaw(0, 0, -1) = (-sin, 0, -cos) must equal (fx, fz) / fl
-            g.yaw_s = -fx / fl;
-            g.yaw_c = -fz / fl;
+            const float physical = follow ? vr_locomotion::applied_yaw() : 0.f;
+            float base_yaw = std::atan2(-fx, -fz) - physical;
+            // Collision can shift the third-person eye/target sideways. In first
+            // person use the same stable heading as native walking instead.
+            if (first && follow)
+                vr_locomotion::follow_yaw(g.base, base_yaw);
+            g.yaw_s = std::sin(base_yaw);
+            g.yaw_c = std::cos(base_yaw);
         }
         // The follow look-at is an animated focus point, including camera collision and scripted offsets. Anchor to the
         // character's established virtual position getter instead; its override also handles the save-data position mode.

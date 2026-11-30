@@ -20,6 +20,9 @@ constexpr const char* kTag = "pkp";
 using guest::rd;
 using guest::wr;
 
+float wrap_angle(float a);
+bool twin_angles(uint8_t player);
+
 // ---- offsets in main ----
 constexpr uint64_t kLevelWidth = 0x1129990, kLevelHeight = 0x11299d0;       // u32 (u8 level)
 constexpr uint64_t kFullWidth = 0x1129980, kFullHeight = 0x11299c0;         // u32 (): 1920 / 1080

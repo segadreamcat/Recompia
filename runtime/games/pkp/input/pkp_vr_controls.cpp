@@ -2,6 +2,7 @@
 // VR application shortcuts and local diagnostic captures; game-side settings and files stay out of the OpenXR transport.
 #include "input/pkp_vr_controls.h"
 #include "core/pkp_settings.h"
+#include "input/pkp_vr_locomotion.h"
 #include "nxrt/key_state.h"
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
@@ -9,6 +10,7 @@
 #include "nxrt/screenshot.h"
 #include "nxrt/xr.h"
 #include "render/pkp_vr_avatar.h"
+#include "render/pkp_vr_camera.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -42,7 +44,10 @@ void game_frame(::Ctx*) {
     const bool enabled = settings::get_bool(settings::Key::VrShortcuts);
     xr::set_shortcuts_enabled(enabled);
     // Head look is independent of the mount: its seat already follows body yaw.
-    xr::set_head_steering(settings::get_bool(settings::Key::VrHeadSteering) && !vr_avatar::swimming());
+    // First-person heading lives in the native camera now. Rotating the pad as
+    // well would apply physical turning twice; third person retains its pad mode.
+    xr::set_head_steering(settings::get_bool(settings::Key::VrHeadSteering) && !settings::get_bool(settings::Key::VrFirstPerson) &&
+                          !vr_avatar::swimming());
     xr::set_pair_rate(settings::get_bool(settings::Key::VrHalfRatePacing) ? 36 : 0);
     xr::set_foveation(settings::get_bool(settings::Key::VrFoveated));
     xr::set_sharpness(static_cast<float>(settings::get_double(settings::Key::VrSharpness)));
@@ -82,7 +87,11 @@ void game_frame(::Ctx*) {
         }
     }
 }
-void remove() { g = {}; }
+void remove() {
+    vr_locomotion::remove();
+    g = {};
 }
-const Feature kVrControlsFeature = {.name="vr_controls", .remove=&remove, .game_frame=&game_frame};
+} // namespace
+const Feature kVrControlsFeature = {
+    .name = "vr_controls", .install = &vr_locomotion::install, .remove = &remove, .game_frame = &game_frame};
 }
