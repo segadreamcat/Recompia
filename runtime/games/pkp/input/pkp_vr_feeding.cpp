@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A deliberate food offer runs the ordinary held-item feed command, including
-// bag consumption, the eating reaction and the game's story notification.
+// Physical food follows the native equipped stack. Mouth approaches request
+// the ordinary Eat action; deliberate creature offers use the native feed command.
 #include "input/pkp_vr_feeding.h"
 #include "core/pkp_items.h"
 #include "core/pkp_resident_census.h"
 #include "core/pkp_settings.h"
+#include "input/pkp_vr_food_gesture.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
@@ -24,12 +25,17 @@ namespace {
 using namespace spatial;
 struct State {
     uint64_t base = 0, last_feed = 0;
-    bool trigger = false, grip = false, offering = false, owned = false;
+    bool grip = false, offering = false, owned = false;
+    int hand = 1, pending_hand = -1;
+    uint64_t pending_until = 0, epoch = 0, pulse_until = 0, pulse_buttons = 0;
+    uint32_t packed = 0;
+    vr_feeding::MouthGesture mouth;
     int slot = -1;
     uint32_t food = 0;
     std::string name;
     std::atomic<bool> playing{false};
 } g;
+Vec3 held_point(const xr::HandView& hand, int side) { return vr_hand_mesh::point(vr_hand_mesh::frame(hand, side), {0, .42f, .22f}); }
 uint64_t player() { return guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer); }
 uint64_t local(::Ctx* c, uint64_t actor) {
     const uint64_t fn = guest::deref(guest::deref(actor) + layout::kLocalPlayerVslot);
@@ -52,25 +58,32 @@ bool food(::Ctx* c, uint64_t item, uint32_t* id = nullptr) {
         *id = value;
     return true;
 }
-bool choose(::Ctx* c) {
-    const uint64_t owner = local(c, player());
-    for (int n = 1; n <= 120; ++n) {
-        const int i = (g.slot + n + 120) % 120;
-        uint32_t id;
-        if (food(c, slot(c, owner, i), &id)) {
-            g.slot = i;
-            g.food = id;
-            g.name = items::name(c, g.base, id);
-            notices::post(
-                "vr-food",
-                "Offering " + g.name +
-                    ". Hold left trigger, reach to the creature, then click grip to feed one. Release and hold again to cycle food.",
-                8);
-            return true;
-        }
+// Read the native held stack after the bag commits its temporary contents.
+// Matching the getter's address avoids confusing offline, visiting and staged bags.
+bool selected(::Ctx* c, int& index, uint64_t& value) {
+    const uint64_t owner = local(c, player()), save = guest::deref(g.base + layout::kSaveRoot);
+    if (!guest::ok(owner + layout::kLocalItemEquipped, 1) || !guest::rd<uint8_t>(owner + layout::kLocalItemEquipped) ||
+        !guest::ok(owner + layout::kLocalInventoryMode, 1) || !save)
+        return false;
+    const uint64_t held =
+        guest::call(c, g.base + layout::kEquippedSlot, save + layout::kSaveCommon, guest::rd<uint8_t>(owner + layout::kLocalInventoryMode));
+    if (!guest::ok(held, 16))
+        return false;
+    // Only resolve the stack on a change, not 120 calls per frame.
+    if (g.slot >= 0 && slot(c, owner, g.slot) == held)
+        index = g.slot;
+    else {
+        index = -1;
+        for (int i = 0; i < 120; ++i)
+            if (slot(c, owner, i) == held) {
+                index = i;
+                break;
+            }
     }
-    notices::post("vr-food", "No food in your bag.", 3);
-    return false;
+    if (index < 0)
+        return false;
+    value = guest::rd<uint64_t>(held + 8);
+    return items::id_of(value) && items::count_of(value);
 }
 bool feed(::Ctx* c, uint64_t actor) {
     const uint64_t p = player(), component = guest::deref(p + layout::kAction), owner = local(c, p);
@@ -108,42 +121,90 @@ bool feed(::Ctx* c, uint64_t actor) {
 }
 void frame(bool playing, double, play::GameFrame*) { g.playing = playing; }
 void game_frame(::Ctx* c) {
-    if (!xr::wanted()) {
-        g.owned = g.offering = false;
-        return;
-    }
-    const auto hand = xr::hand_view(0);
-    const bool trigger = hand.trigger > .65f, grip = hand.squeeze > .65f;
-    const bool usable = xr::running() && g.playing && vr_camera::first_person_active() &&
-                        settings::get_bool(settings::Key::VrHandFeeding) && hand.grip.valid && !menu_has_selection() &&
-                        !vr_avatar::swimming() && !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() &&
-                        !vr_hands::tool_active(0);
-    if (!usable) {
-        if (!trigger)
-            g.owned = false;
-        g.offering = false;
-        g.trigger = trigger;
-        g.grip = grip;
-        return;
-    }
-    const auto head = xr::head_view();
-    const auto hand_frame = vr_hand_mesh::frame(hand, 0);
-    const bool palm_up = head.valid && dot(vr_hand_mesh::direction(hand_frame, {0, 0, 1}), Vec3{0, 1, 0}) > .4f &&
-                         dot(vec(hand.grip.pos) - vec(head.center), rotate(head.quat, {0, 0, -1})) > .1f;
-    if (trigger && !g.trigger && palm_up)
-        g.owned = g.offering = choose(c);
-    if (!trigger)
-        g.owned = g.offering = false;
     const uint64_t now = qpc::now_ns();
-    if (g.offering && grip && !g.grip && now - g.last_feed > 1500000000ull) {
+    const auto head = xr::head_view();
+    const bool usable = xr::wanted() && xr::running() && g.playing && vr_camera::first_person_active() &&
+                        settings::get_bool(settings::Key::VrHandFeeding) && head.valid && !menu_has_selection() && !vr_avatar::swimming() &&
+                        !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active();
+    if (!usable) {
+        g.offering = g.owned = false;
+        g.mouth.reset();
+        g.pulse_until = 0;
+        g.grip = xr::hand_view(g.hand).squeeze > .65f;
+        return;
+    }
+    if (g.epoch != head.reference_epoch) {
+        g.mouth.reset();
+        g.epoch = head.reference_epoch;
+    }
+    int index = -1;
+    uint64_t value = 0;
+    if (!selected(c, index, value) || !food(c, slot(c, local(c, player()), index))) {
+        g.offering = g.owned = false;
+        g.pulse_until = 0;
+        g.mouth.reset();
+        return;
+    }
+    const uint32_t id = items::id_of(value), packed = static_cast<uint32_t>(value) & 0x7fffffff;
+    const bool picked = g.pending_hand >= 0 && now < g.pending_until;
+    const bool changed = picked || index != g.slot || packed != g.packed;
+    if (changed || !g.offering) {
+        if (picked)
+            g.hand = g.pending_hand;
+        g.pending_hand = -1;
+        g.slot = index;
+        g.food = id;
+        g.packed = packed;
+        if (changed) {
+            g.name = items::name(c, g.base, id);
+            notices::post("vr-food",
+                          "Holding " + g.name + ". Bring it to your mouth to eat, or reach to a Pokemon and click grip to offer one.", 5);
+        }
+        g.mouth.reset();
+        g.grip = xr::hand_view(g.hand).squeeze > .65f;
+    }
+    const auto hv = xr::hand_view(g.hand);
+    if (!hv.grip.valid || hv.grip.reference_epoch != head.reference_epoch || vr_hands::tool_active(g.hand)) {
+        g.owned = g.offering = false;
+        g.mouth.reset();
+        return;
+    }
+    g.owned = g.offering = true;
+    const bool grip = hv.squeeze > .65f;
+    const Vec3 held = held_point(hv, g.hand);
+    const Vec3 mouth = vec(head.center) + rotate(head.quat, {0, -.08f, -.10f});
+    const uint64_t component = guest::deref(player() + layout::kAction);
+    const bool idle = guest::ok(component + layout::kActionId, 2) && !guest::rd<uint16_t>(component + layout::kActionId);
+    const bool bite = g.mouth.update(idle && now - g.last_feed > 1500000000ull, length(held - mouth), now);
+    if (bite) {
+        // Native eat is requested here after validating this exact equipped stack.
+        g.pulse_until = now + 120000000ull;
+        g.pulse_buttons = hid::btn(hid::kBtnA);
+        g.last_feed = now;
+        xr::haptic(g.hand, .18f * static_cast<float>(settings::get_double(settings::Key::VrHapticStrength)), .04f);
+    }
+    if (grip && !g.grip && idle && now - g.last_feed > 1500000000ull) {
+        const auto from_head = held - vec(head.center);
+        auto forward = rotate(head.quat, {0, 0, -1});
+        forward.y = 0;
+        if (length(forward) > .2f && dot(from_head, norm(forward)) < -.1f && from_head.y > -.8f && from_head.y < .3f) {
+            g.pulse_until = now + 120000000ull;
+            g.pulse_buttons = hid::btn(hid::kBtnB);
+            g.mouth.reset();
+            g.grip = grip;
+            return;
+        }
         float point[3];
         resident_census::ActorPosition actors[64];
         uint64_t contact = 0;
         float nearest = 35.f * 35.f;
-        if (vr_camera::reference_point(hand.grip.pos, hand.grip.reference_epoch, point)) {
+        const float hp[] = {held.x, held.y, held.z};
+        if (vr_camera::reference_point(hp, hv.grip.reference_epoch, point)) {
             const size_t count = resident_census::actor_positions(c, g.base, actors, 64);
             for (size_t i = 0; i < count; ++i) {
                 const auto& a = actors[i];
+                if (a.actor == player())
+                    continue;
                 const float dx = point[0] - a.position[0], dz = point[2] - a.position[2],
                             dy = point[1] - std::clamp(point[1], a.position[1] + 20.f, a.position[1] + 95.f),
                             d = dx * dx + dy * dy + dz * dz;
@@ -156,15 +217,14 @@ void game_frame(::Ctx* c) {
         if (contact) {
             if (feed(c, contact)) {
                 g.last_feed = now;
-                g.offering = false;
-                xr::haptic(0, .35f * static_cast<float>(settings::get_double(settings::Key::VrHapticStrength)), .07f);
+                g.mouth.reset();
+                xr::haptic(g.hand, .35f * static_cast<float>(settings::get_double(settings::Key::VrHapticStrength)), .07f);
                 notices::post("vr-food", "Food offered.", 3);
                 NXLOG_I("vr", "physical feed: item %u, bag slot %d", g.food, g.slot);
             } else
                 notices::post("vr-food", "Cannot feed this creature now. Try its normal Give Food interaction.", 3);
         }
     }
-    g.trigger = trigger;
     g.grip = grip;
 }
 void install(const FeatureInstall& in) { g.base = in.base; }
@@ -172,25 +232,71 @@ void remove() {
     g.owned = g.offering = false;
     g.playing = false;
     g.base = 0;
+    g.slot = -1;
+    g.pending_hand = -1;
+    g.mouth.reset();
 }
 } // namespace
-bool vr_feeding::captured(int h) { return h == 0 && g.owned; }
-void vr_feeding::merge_input(uint64_t&, uint64_t& capture) {
+void vr_feeding::bag_pick(int hand) {
+    if (hand < 0 || hand > 1)
+        return;
+    g.pending_hand = hand;
+    g.pending_until = qpc::now_ns() + 5000000000ull;
+}
+bool vr_feeding::captured(int h) { return h == g.hand && g.owned; }
+void vr_feeding::merge_input(uint64_t& buttons, uint64_t& capture) {
     if (g.owned)
-        capture |= hid::btn(hid::kBtnZL) | hid::btn(hid::kBtnL);
+        capture |= hid::btn(g.hand ? hid::kBtnR : hid::kBtnL);
+    if (g.offering && qpc::now_ns() < g.pulse_until)
+        buttons |= g.pulse_buttons;
 }
 void vr_feeding::draw(xr::SpatialScene& scene) {
     if (!g.offering)
         return;
-    const auto head = xr::head_view(), hand = xr::hand_view(0).grip;
+    const auto head = xr::head_view();
+    const auto hv = xr::hand_view(g.hand);
+    const auto hand = hv.grip;
     if (!head.valid || !hand.valid)
         return;
     MeshWriter w(scene);
-    const Vec3 right = rotate(head.quat, {1, 0, 0}), up = rotate(head.quat, {0, 1, 0}),
-               p = vec(hand.pos) + rotate(hand.quat, {0, .04f, -.08f});
-    w.rounded_box(p, right, up, .035f, .035f, .025f, .014f, {.95f, .43f, .1f});
-    vr_widgets::text(scene, p - right * .045f + up * .05f, right, up, .0014f, "OFFER FOOD", {1, .8f, .3f});
-    vr_widgets::text(scene, p - right * .075f - up * .025f, right, up, .0013f, g.name.substr(0, 22), {1, .9f, .6f});
+    const Vec3 right = rotate(head.quat, {1, 0, 0}), up = rotate(head.quat, {0, 1, 0}), p = held_point(hv, g.hand);
+    // A compact, rounded fruit in the tracked palm (not the old orange cube).
+    // These lightweight meshes leave room for both articulated hands and the HUD.
+    const auto axis_x = rotate(hand.quat, {1, 0, 0}), axis_y = rotate(hand.quat, {0, 1, 0}), axis_z = rotate(hand.quat, {0, 0, 1});
+    auto lower = g.name;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    Vec3 color{.85f, .19f, .12f}, scale{.038f, .036f, .036f};
+    if (lower.find("oran") != std::string::npos)
+        color = {.16f, .32f, .88f};
+    else if (lower.find("pecha") != std::string::npos)
+        color = {.96f, .49f, .59f};
+    else if (lower.find("rawst") != std::string::npos || lower.find("bean") != std::string::npos)
+        color = {.38f, .72f, .23f};
+    else if (lower.find("aspear") != std::string::npos)
+        color = {.93f, .76f, .18f};
+    else if (lower.find("bread") != std::string::npos) {
+        color = {.82f, .51f, .23f};
+        scale = {.052f, .025f, .03f};
+    }
+    auto surface = [&](int ring, int segment) {
+        const float latitude = 3.14159265f * ring / 8.f, longitude = 6.28318531f * segment / 12.f;
+        const float radius = std::sin(latitude) * (1.f + .04f * std::cos(5.f * longitude));
+        return p + axis_x * (radius * std::cos(longitude) * scale.x) + axis_y * (std::cos(latitude) * scale.y) +
+               axis_z * (radius * std::sin(longitude) * scale.z);
+    };
+    for (int i = 0; i < 8; ++i)
+        for (int j = 0; j < 12; ++j) {
+            const auto shade = color * (.68f + .25f * std::sin(3.14159265f * (i + .5f) / 8.f) + .07f * std::cos(j * .5235988f));
+            if (i > 0)
+                w.triangle(surface(i, j), surface(i + 1, j), surface(i, j + 1), shade);
+            if (i < 7)
+                w.triangle(surface(i, j + 1), surface(i + 1, j), surface(i + 1, j + 1), shade);
+        }
+    const auto stem = p + axis_y * (scale.y + .005f);
+    w.rounded_box(stem, axis_x, axis_y, .005f, .014f, .005f, .002f, {.32f, .19f, .07f});
+    w.triangle(stem, stem + axis_x * .018f + axis_y * .013f, stem + axis_x * .031f, {.25f, .65f, .13f});
+    // The name follows the head for readability; the food follows the wrist.
+    vr_widgets::text(scene, p - right * .075f - up * .06f, right, up, .0011f, g.name.substr(0, 22), {1, .9f, .6f});
 }
 const Feature kVrFeedingFeature = {
     .name = "vr_feeding", .install = &install, .remove = &remove, .frame = &frame, .game_frame = &game_frame};

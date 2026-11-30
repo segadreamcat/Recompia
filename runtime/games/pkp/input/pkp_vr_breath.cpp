@@ -125,7 +125,7 @@ void game_frame(::Ctx*) {
     // A native collection action may temporarily leave the free-play input context. Keep its Y hold continuous.
     // Resting an idle hand beside the hip/back is an attack guard, not an active inventory interaction.
     const bool usable = (g_playing || (g.held && play_follow_live())) && !vr_handset::busy() && !vr_inventory::busy() &&
-                        !vr_photo::active() && !menu_has_selection() && !vr_avatar::swimming() && !vr_feeding::captured(0);
+                        !vr_photo::active() && !menu_has_selection() && !vr_avatar::swimming() && !vr_feeding::captured(0) && !vr_feeding::captured(1);
     g.usable = usable;
     if (!usable) {
         audio_capture::clear();

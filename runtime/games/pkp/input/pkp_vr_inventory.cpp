@@ -2,6 +2,7 @@
 // A single back-reach bag. Its native item slots remain authoritative; the
 // camera is another choice beside them.
 #include "input/pkp_vr_inventory.h"
+#include "input/pkp_vr_feeding.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_vr_device_pose.h"
 #include "nxrt/input_source.h"
@@ -86,7 +87,7 @@ void game_frame(::Ctx*) {
             continue;
         }
         const float dx = hv.grip.pos[0] - head.center[0], dy = hv.grip.pos[1] - head.center[1], dz = hv.grip.pos[2] - head.center[2];
-        behind[h] = !vr_hands::tool_active(h) && !vr_handset::captured(h) &&
+        behind[h] = !vr_feeding::captured(h) && !vr_hands::tool_active(h) && !vr_handset::captured(h) &&
                     dx * fx + dz * fz < -.08f && dy > -.7f && dy < .3f && dx * dx + dz * dz < .85f * .85f;
         const bool held = hv.squeeze > .5f;
         fresh[h] = held && !g.grip[h];
@@ -248,6 +249,7 @@ void game_frame(::Ctx*) {
                         std::fabs(side) < g.panel.width * .5f && std::fabs(y) < g.panel.height * .5f && depth > -.12f && depth < .10f;
                     g.panel.item_hover |= over;
                     if (grabbing && !g.grab_was[h] && over && g.panel.open > .9f) {
+                        vr_feeding::bag_pick(h);
                         press(hid::kBtnA, now);
                         xr::haptic(h, .25f, .04f);
                     }

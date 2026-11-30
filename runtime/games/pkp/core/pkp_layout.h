@@ -367,6 +367,7 @@ constexpr size_t kRenderObjectCount = 10000, kRenderObjectBytes = 0x1e0;
 constexpr uint64_t kRenderObjectId = 0xc4, kRenderObjectModel = 0xc8, kRenderObjectFlags = 0xfc;
 constexpr uint64_t kRenderCameraFade = 0xf0, kRenderCameraSubmit = 0x8cc124;
 // Native held-food command: executes the ordinary feed and removes one bag item.
+constexpr uint64_t kEquippedSlot = 0x2ec2ec, kLocalInventoryMode = 0x5a39, kLocalItemEquipped = 0x5af7;
 constexpr uint64_t kFeedExecute = 0x597820, kFeedSlot = 0x2e7efc, kActorDataId = 0x27d848;
 constexpr uint64_t kActorId = 0x27fe, kResidentLists = 0x4550, kResidentKind = 0x39f2, kResidentState = 0x1ec1;
 constexpr uint64_t kActionOwner = 0x978, kLocalPlayerVslot = 0x3e8, kItemCategory = 0x3a;

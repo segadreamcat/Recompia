@@ -342,7 +342,7 @@ const Row kVr[] = {
     key_row("VR Saved Device Holds", "Use saved controller-relative bag, Pokedex and camera hold calibration.", settings::Key::VrCustomGrips),
     key_row("VR Click Grip Tools", "Click grip to toggle tools; off requires holding grip to keep a tool transformed.", settings::Key::VrGripToggle),
     key_row("VR Petting Reactions", "Different head-scratch and body-stroke feedback with a small contact heart.", settings::Key::VrPetReactions),
-    key_row("VR Hand Feeding", "Palm up and hold left trigger to prepare bag food. Reach to a creature and click grip to feed one through the native command.", settings::Key::VrHandFeeding),
+    key_row("VR Physical Food", "Equip food from the bag to hold it. Bring it to your mouth to eat, or reach to a creature and click grip to give one.", settings::Key::VrHandFeeding),
     key_row("VR Eye Height", "First-person eye height above the character in blocks, before tracked head movement.", settings::Key::VrEyeHeight, .05, "%.2f"),
     key_row("VR Contact Strength", "Strength of optional creature-contact and move feedback.", settings::Key::VrHapticStrength, .05, "%.2f"),
 

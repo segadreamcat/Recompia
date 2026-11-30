@@ -533,7 +533,11 @@ void game_frame(::Ctx *c) {
             if (m < .5f || !leafage) g.vine_live[h] = false;
             if (!f.valid) continue;
             if (m <= 0) {
-                glove(f, h ? right : left);
+                if (vr_feeding::captured(h)) {
+                    auto holding = f;
+                    holding.index_curl = .32f; holding.fingers_curl = .48f; holding.animated = true;
+                    glove(holding, h ? right : left);
+                } else glove(f, h ? right : left);
                 continue;
             }
             if (m < .5f) glove(f, h ? right : left, 1 - 1.6f * m);

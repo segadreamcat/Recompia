@@ -40,7 +40,7 @@
         {"key": "vr_custom_grips", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_CUSTOM_GRIPS", "doc": "Use saved controller-relative bag, Pokedex and camera hold calibration."},
         {"key": "vr_grip_toggle", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_GRIP_TOGGLE", "doc": "Click grip to toggle tools; off requires holding grip to keep a tool transformed."},
         {"key": "vr_pet_reactions", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_PET_REACTIONS", "doc": "Different head-scratch and body-stroke feedback with a small contact heart."},
-        {"key": "vr_hand_feeding", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_HAND_FEEDING", "doc": "Palm up and hold left trigger to prepare bag food. Reach to a creature and click grip to feed one through the native command."},
+        {"key": "vr_hand_feeding", "type": "bool", "default": "1", "env": "NXRT_PKP_VR_HAND_FEEDING", "doc": "Equip food from the bag to hold it. Bring it to your mouth to eat, or reach to a creature and click grip to give one."},
         {"key": "vr_eye_height", "type": "real", "default": "1.2", "min": 0.6, "max": 2.2, "clamped": true, "env": "NXRT_PKP_VR_EYE_HEIGHT", "doc": "First-person eye height above the character in blocks, before tracked head movement."},
         {"key": "vr_haptic_strength", "type": "real", "default": "1", "min": 0, "max": 2, "clamped": true, "env": "NXRT_PKP_VR_HAPTIC_STRENGTH", "doc": "Strength of optional creature-contact and move feedback."},
         {"key": "menu_mouse", "type": "bool", "default": "1", "env": "NXRT_PKP_MENU_MOUSE", "doc": "The mouse pointer in the game's menus. Next start."},

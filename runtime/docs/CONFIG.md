@@ -438,7 +438,7 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_custom_grips` | `1` | `1` `0` | `NXRT_PKP_VR_CUSTOM_GRIPS` | Use saved controller-relative bag, Pokedex and camera hold calibration. |
 | `pkp` | `vr_grip_toggle` | `1` | `1` `0` | `NXRT_PKP_VR_GRIP_TOGGLE` | Click grip to toggle tools; off requires holding grip to keep a tool transformed. |
 | `pkp` | `vr_pet_reactions` | `1` | `1` `0` | `NXRT_PKP_VR_PET_REACTIONS` | Different head-scratch and body-stroke feedback with a small contact heart. |
-| `pkp` | `vr_hand_feeding` | `1` | `1` `0` | `NXRT_PKP_VR_HAND_FEEDING` | Palm up and hold left trigger to prepare bag food. Reach to a creature and click grip to feed one through the native command. |
+| `pkp` | `vr_hand_feeding` | `1` | `1` `0` | `NXRT_PKP_VR_HAND_FEEDING` | Equip food from the bag to hold it. Bring it to your mouth to eat, or reach to a creature and click grip to give one. |
 | `pkp` | `vr_eye_height` | `1.2` | `0.6` to `2.2` (clamped into it) | `NXRT_PKP_VR_EYE_HEIGHT` | First-person eye height above the character in blocks, before tracked head movement. |
 | `pkp` | `vr_haptic_strength` | `1` | `0` to `2` (clamped into it) | `NXRT_PKP_VR_HAPTIC_STRENGTH` | Strength of optional creature-contact and move feedback. |
 | `pkp` | `menu_mouse` | `1` | `1` `0` | `NXRT_PKP_MENU_MOUSE` | The mouse pointer in the game's menus. Next start. |

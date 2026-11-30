@@ -125,7 +125,7 @@ inline constexpr Spec kSpecs[] = {
     live(b(VrPetReactions, "vr_pet_reactions", true, "Different head-scratch and body-stroke feedback with a small contact heart.")),
     live(
         b(VrHandFeeding, "vr_hand_feeding", true,
-          "Palm up and hold left trigger to prepare bag food. Reach to a creature and click grip to feed one through the native command.")),
+          "Equip food from the bag to hold it. Bring it to your mouth to eat, or reach to a creature and click grip to give one.")),
     live(d(VrEyeHeight, "vr_eye_height", 1.2, 0.6, 2.2,
            "First-person eye height above the character in blocks, before tracked head movement.")),
     live(d(VrHapticStrength, "vr_haptic_strength", 1.0, 0.0, 2.0, "Strength of optional creature-contact and move feedback.")),
