@@ -317,8 +317,13 @@ void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const fl
         triangle(at(u0, v0), at(u1, v1), at(u1, v0), white, 2, {u0, v0, 0}, {u1, v1, 0}, {u1, v0, 0});
     };
     if (hole && hole[2] > 0) {
-        const float u0 = std::clamp((hole[0] - hud[0]) / hud[2], 0.f, 1.f), u1 = std::clamp((hole[0] + hole[2] - hud[0]) / hud[2], 0.f, 1.f);
-        const float v0 = std::clamp((hole[1] - hud[1]) / hud[3], 0.f, 1.f), v1 = std::clamp((hole[1] + hole[3] - hud[1]) / hud[3], 0.f, 1.f);
+        // The native wheel's antialiased rim/shadow extends beyond its watch
+        // capture. Remove a padded source rectangle from the floating HUD too.
+        const float pad = .012f * hud[2];
+        const float u0 = std::clamp((hole[0] - pad - hud[0]) / hud[2], 0.f, 1.f),
+                    u1 = std::clamp((hole[0] + hole[2] + pad - hud[0]) / hud[2], 0.f, 1.f);
+        const float v0 = std::clamp((hole[1] - pad - hud[1]) / hud[3], 0.f, 1.f),
+                    v1 = std::clamp((hole[1] + hole[3] + pad - hud[1]) / hud[3], 0.f, 1.f);
         rect(0, 0, 1, v0), rect(0, v1, 1, 1), rect(0, v0, u0, v1), rect(u1, v0, 1, v1);
     } else {
         rect(0, 0, 1, 1);

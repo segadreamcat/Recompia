@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: pad the watch-wheel cutout in the floating HUD so its antialiased white rim does not remain in the world as a sliver. Update: runtime only; existing shaders are retained.
+
 - VR: make controller stick turning twice as fast by default, with a live Turn Speed control in the native VR Controls and held device Movement pages; physical turning remains one-to-one. Update: runtime only; existing shaders are retained.
 
 - VR: trigger the native Headbutt tree interaction with a small pull-back then forward nod or lean while its prompt is visible; Physical Moves controls the gesture and buttons remain available. Update: runtime only; existing shaders are retained.
