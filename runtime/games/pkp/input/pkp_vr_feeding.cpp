@@ -26,17 +26,17 @@ namespace {
 using namespace spatial;
 struct State {
     uint64_t base = 0, last_feed = 0;
-    bool grip = false, offering = false, owned = false;
+    bool grip = false, offering = false, owned = false, consumed = false;
     int hand = 1, pending_hand = -1;
     uint64_t pending_until = 0, epoch = 0, pulse_until = 0, pulse_buttons = 0;
-    uint32_t packed = 0;
+    uint32_t packed = 0, count = 0;
     vr_feeding::MouthGesture mouth;
     int slot = -1;
     uint32_t food = 0;
     std::string name;
     std::atomic<bool> playing{false};
 } g;
-Vec3 held_point(const xr::HandView& hand, int side) { return vr_hand_mesh::point(vr_hand_mesh::frame(hand, side), {0, .42f, .22f}); }
+Vec3 held_point(const xr::HandView& hand, int side) { return vr_food_mesh::held_point(g.food, hand, side); }
 uint64_t player() { return guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer); }
 uint64_t local(::Ctx* c, uint64_t actor) {
     const uint64_t fn = guest::deref(guest::deref(actor) + layout::kLocalPlayerVslot);
@@ -144,6 +144,9 @@ void game_frame(::Ctx* c) {
     int index = -1;
     uint64_t value = 0;
     if (!selected(c, index, value) || !food(c, slot(c, local(c, player()), index))) {
+        g.slot = -1;
+        g.count = 0;
+        g.consumed = false;
         g.offering = g.owned = false;
         g.pulse_until = 0;
         g.mouth.reset();
@@ -152,6 +155,20 @@ void game_frame(::Ctx* c) {
     const uint32_t id = items::id_of(value), packed = static_cast<uint32_t>(value) & 0x7fffffff;
     const bool picked = g.pending_hand >= 0 && now < g.pending_until;
     const bool changed = picked || index != g.slot || packed != g.packed;
+    // The native stack remains equipped after a bite/gift. A confirmed debit
+    // consumes the physical item until another explicit take-out or equip.
+    if (changed)
+        g.consumed = false;
+    else if (items::count_of(value) < g.count)
+        g.consumed = true;
+    g.count = items::count_of(value);
+    if (g.consumed) {
+        g.owned = g.offering = false;
+        g.pulse_until = 0;
+        g.mouth.reset();
+        g.grip = xr::hand_view(g.hand).squeeze > .65f;
+        return;
+    }
     if (changed || !g.offering) {
         if (picked)
             g.hand = g.pending_hand;
@@ -238,6 +255,8 @@ void remove() {
     g.playing = false;
     g.base = 0;
     g.slot = -1;
+    g.count = 0;
+    g.consumed = false;
     g.pending_hand = -1;
     g.mouth.reset();
 }

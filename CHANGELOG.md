@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: enlarge held food, seat it on the palm and remove it after a confirmed bite or gift until another take-out. Update: runtime only; existing shaders are retained.
+
 - VR: add touch settings on the Pokédex, saved device holds, block target feedback, wrist microphone status, articulated hands and claws, differentiated petting and native hand feeding. Update: runtime only; existing shaders are retained.
 
 - VR: keep close trees and scenery visible in first person by bypassing native camera-distance fading before CPU material selection; restore native values before simulation and outside first person.
