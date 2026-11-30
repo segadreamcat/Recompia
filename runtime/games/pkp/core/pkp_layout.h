@@ -373,6 +373,12 @@ constexpr uint64_t kEquippedSlot = 0x2ec2ec, kLocalInventoryMode = 0x5a39, kLoca
 constexpr uint64_t kFeedExecute = 0x597820, kFeedSlot = 0x2e7efc, kActorDataId = 0x27d848;
 constexpr uint64_t kActorId = 0x27fe, kResidentLists = 0x4550, kResidentKind = 0x39f2, kResidentState = 0x1ec1;
 constexpr uint64_t kActionOwner = 0x978, kLocalPlayerVslot = 0x3e8, kItemCategory = 0x3a;
+// Cross-guide set stores already emitted by the lifter. The record fill retains
+// its localized key-guide text index in w22; the message fill's descriptor is sp+8.
+constexpr uint64_t kCrossGuideStores[] = {0xe77a30, 0xe780c0};
+constexpr uint64_t kCrossGuideMessageStack = 8;
+constexpr uint8_t kHeadbuttGuideText = 37;
+constexpr uint32_t kGuideTextKind = 5;
 // Native move-wheel skill used by the physical Rototiller hands.
 constexpr uint8_t kRototillerSkill = 2;
 

@@ -114,7 +114,7 @@ inline constexpr Spec kSpecs[] = {
            "look around, instead of being painted on your eyes.")),
     live(b(VrWhipCast, "vr_whip_cast", true,
            "Physical move gestures: grip to morph, then swing Cut/Leafage, punch Rock Smash or circle both arms for Rototiller. The "
-           "trigger still works.")),
+           "trigger still works. Pull your head back then nod or lean forward at a Headbutt tree prompt.")),
     live(d(VrHudScale, "vr_hud_scale", 1.0, 0.35, 1.0,
            "HUD size inside VR eye images; 0.55 keeps edge widgets in the binocular visible area, 1 keeps the native layout.")),
     live(b(VrTargetMarker, "vr_target_marker", true, "Show the exact native block target and a brief move-start marker in VR.")),
@@ -123,9 +123,8 @@ inline constexpr Spec kSpecs[] = {
     live(b(VrCustomGrips, "vr_custom_grips", true, "Use saved controller-relative bag, Pokedex and camera hold calibration.")),
     live(b(VrGripToggle, "vr_grip_toggle", true, "Click grip to toggle tools; off requires holding grip to keep a tool transformed.")),
     live(b(VrPetReactions, "vr_pet_reactions", true, "Different head-scratch and body-stroke feedback with a small contact heart.")),
-    live(
-        b(VrHandFeeding, "vr_hand_feeding", true,
-          "Equip food from the bag to hold it. Bring it to your mouth to eat, or reach to a creature and click grip to give one.")),
+    live(b(VrHandFeeding, "vr_hand_feeding", true,
+           "Equip food from the bag to hold it. Bring it to your mouth to eat, or reach to a creature and click grip to give one.")),
     live(d(VrEyeHeight, "vr_eye_height", 1.2, 0.6, 2.2,
            "First-person eye height above the character in blocks, before tracked head movement.")),
     live(d(VrHapticStrength, "vr_haptic_strength", 1.0, 0.0, 2.0, "Strength of optional creature-contact and move feedback.")),

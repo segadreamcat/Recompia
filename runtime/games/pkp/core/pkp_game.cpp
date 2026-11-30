@@ -32,6 +32,7 @@
 #include "input/pkp_vr_breath.h"
 #include "input/pkp_vr_controls.h"
 #include "input/pkp_vr_feeding.h"
+#include "input/pkp_vr_headbutt.h"
 #include "input/pkp_vr_inventory.h"
 #include "render/pkp_quality.h"
 #include "render/pkp_shoulder_camera.h"
@@ -143,6 +144,7 @@ constexpr Entry kEntries[] = {
     port(&kVrFeedbackFeature),
     port(&kVrFeedingFeature),
     port(&kVrPettingFeature),
+    port(&kVrHeadbuttFeature), // Native context and head gesture publish input before the hand module merges spatial controls.
     port(&kVrHandsFeature),
     port(
         &kVrUnlockFeature), // VR view follows the shoulder camera; devices/feeding reserve input before hand gestures and the spatial draw.

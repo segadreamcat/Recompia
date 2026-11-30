@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: trigger the native Headbutt tree interaction with a small pull-back then forward nod or lean while its prompt is visible; Physical Moves controls the gesture and buttons remain available. Update: runtime only; existing shaders are retained.
+
 - VR: apply physical first-person turning to native walking heading, keep joystick movement in that basis and stabilize the view against camera collision offsets. Update: runtime only; existing shaders are retained.
 
 - VR: enlarge held food, seat it on the palm and remove it after a confirmed bite or gift until another take-out. Update: runtime only; existing shaders are retained.

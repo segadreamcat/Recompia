@@ -10,6 +10,7 @@
 #include "input/pkp_play.h"
 #include "input/pkp_vr_breath.h"
 #include "input/pkp_vr_feeding.h"
+#include "input/pkp_vr_headbutt.h"
 #include "input/pkp_vr_inventory.h"
 #include "input/pkp_vr_rototiller.h"
 #include "nxrt/config.h"
@@ -414,7 +415,7 @@ void reset_interaction() {
     vr_photo::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
     vr_feeding::merge_input(buttons, capture);
-    buttons|=vr_breath::buttons();
+    buttons |= vr_breath::buttons() | vr_headbutt::buttons();
     xr::spatial_input(buttons,capture,qpc::now_ns()+100000000ull);
 }
 void frame(bool playing, double, play::GameFrame *) { g.playing = playing; }
@@ -735,7 +736,7 @@ void game_frame(::Ctx *c) {
     vr_photo::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
     vr_feeding::merge_input(buttons, capture);
-    buttons|=vr_breath::buttons();
+    buttons |= vr_breath::buttons() | vr_headbutt::buttons();
     const bool tiller = g.tiller.update(now,head,left,right,tilling && !g.touching && !hand_captured(0) && !hand_captured(1) &&
         g.tool_on[0] && g.tool_on[1] && g.morph[0]>.75f && g.morph[1]>.75f && settings::get_bool(settings::Key::VrWhipCast));
     if(!tiller) g.tiller_next=0;

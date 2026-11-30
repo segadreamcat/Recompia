@@ -430,7 +430,7 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_backpack` | `1` | `1` `0` | `NXRT_PKP_VR_BACKPACK` | Reach behind your back, grip and bring the bag forward. Grip its miniature camera or press X in free play to draw a camera without stopping movement. |
 | `pkp` | `vr_wrist` | `1` | `1` `0` | `NXRT_PKP_VR_WRIST` | A wristwatch on the left hand shows the selected move; slide the right index finger across its face to change moves. |
 | `pkp` | `vr_floating_hud` | `1` | `1` `0` | `NXRT_PKP_VR_FLOATING_HUD` | In VR, conversations, menus, prompts and talk bubbles float in the world on a sheet in front of you that stays put while you look around, instead of being painted on your eyes. |
-| `pkp` | `vr_whip_cast` | `1` | `1` `0` | `NXRT_PKP_VR_WHIP_CAST` | Physical move gestures: grip to morph, then swing Cut/Leafage, punch Rock Smash or circle both arms for Rototiller. The trigger still works. |
+| `pkp` | `vr_whip_cast` | `1` | `1` `0` | `NXRT_PKP_VR_WHIP_CAST` | Physical move gestures: grip to morph, then swing Cut/Leafage, punch Rock Smash or circle both arms for Rototiller. The trigger still works. Pull your head back then nod or lean forward at a Headbutt tree prompt. |
 | `pkp` | `vr_hud_scale` | `1` | `0.35` to `1` (clamped into it) | `NXRT_PKP_VR_HUD_SCALE` | HUD size inside VR eye images; 0.55 keeps edge widgets in the binocular visible area, 1 keeps the native layout. |
 | `pkp` | `vr_target_marker` | `1` | `1` `0` | `NXRT_PKP_VR_TARGET_MARKER` | Show the exact native block target and a brief move-start marker in VR. |
 | `pkp` | `vr_mic_status` | `1` | `1` `0` | `NXRT_PKP_VR_MIC_STATUS` | Show local microphone readiness and speech blocking on the wrist. |

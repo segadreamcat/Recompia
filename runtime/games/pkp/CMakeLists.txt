@@ -148,6 +148,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/input/pkp_aim.cpp"
         "${_pkp}/input/pkp_vr_controls.cpp"
         "${_pkp}/input/pkp_vr_locomotion.cpp"
+        "${_pkp}/input/pkp_vr_headbutt.cpp"
         "${_pkp}/input/pkp_vr_inventory.cpp"
         "${_pkp}/input/pkp_vr_device_pose.cpp"
         "${_pkp}/input/pkp_vr_feeding.cpp"
