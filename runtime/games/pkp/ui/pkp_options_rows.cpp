@@ -350,6 +350,7 @@ const Row kVr[] = {
     key_row("VR Tracked Arms", "Purple hands follow controller grip poses; arms connect to estimated shoulders in first person.", settings::Key::VrHands),
 };
 const Row kVrMore[] = {
+    key_row("VR Turn Speed", "Right-stick horizontal turn speed. 2 is twice the native speed; physical head turning stays one-to-one.", settings::Key::VrTurnSpeed, .25, "%.2fx"),
     key_row("VR Wrist Display", "Selected move on the left wrist. Place the right index fingertip on the face and slide it to change moves.", settings::Key::VrWrist),
     key_row("VR Physical Moves", "Look at the target block. Click grip to toggle that hand's tool. It stays enabled at your back or pocket; click off before grabbing devices. Swing Cut/Leafage, punch Rock Smash, or circle both hands for Rototiller. At a Headbutt prompt, pull your head back then nod forward. Buttons still work.", settings::Key::VrWhipCast),
     key_row("VR HUD Size", "In-world HUD size about the centre of the view. 55% brings edge widgets into both eyes. Menus keep their normal size.", settings::Key::VrHudScale, .05, "%.0f%%", 100),

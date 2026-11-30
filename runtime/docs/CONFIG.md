@@ -418,6 +418,7 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_swim_height` | `1.2` | `0.5` to `3.5` (clamped into it) | `NXRT_PKP_VR_SWIM_HEIGHT` | Surf first-person eye height above Lapras, in blocks; hands stay hidden. |
 | `pkp` | `vr_swim_forward` | `1.15` | `-2.5` to `2` (clamped into it) | `NXRT_PKP_VR_SWIM_FORWARD` | Surf first-person eye offset along Lapras, in blocks; positive moves ahead of the face. |
 | `pkp` | `vr_head_steering` | `1` | `1` `0` | `NXRT_PKP_VR_HEAD_STEERING` | In VR, forward movement follows physical headset facing; turn your body to change walking direction; Surf uses stick movement independent of head look. |
+| `pkp` | `vr_turn_speed` | `2` | `1` to `4` (clamped into it) | `NXRT_PKP_VR_TURN_SPEED` | VR right-stick horizontal turning multiplier. Physical head turning stays one-to-one; 1 uses the native stick rate. |
 | `pkp` | `vr_shortcuts` | `1` | `1` `0` | `NXRT_PKP_VR_SHORTCUTS` | VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot. |
 | `pkp` | `vr_sharpness` | `0` | `0` to `1` (clamped into it) | `NXRT_PKP_VR_SHARPNESS` | Contrast-adaptive sharpening of the headset world image, 0 off to 1 strongest; independent of desktop upscaling. |
 | `pkp` | `vr_foveated` | `0` | `1` `0` | `NXRT_PKP_VR_FOVEATED` | Fixed foveated shading in VR: keep the centre full resolution and shade peripheral opaque geometry at 2x2 on supported GPUs. |

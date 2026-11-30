@@ -39,6 +39,7 @@ enum class Key : uint8_t {
     VrSwimHeight,
     VrSwimForward,
     VrHeadSteering,
+    VrTurnSpeed,
     VrShortcuts,
     VrSharpness,
     VrFoveated,

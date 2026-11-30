@@ -86,6 +86,8 @@ inline constexpr Spec kSpecs[] = {
     live(b(VrHeadSteering, "vr_head_steering", true,
            "In VR, forward movement follows physical headset facing; turn your body to change walking direction; Surf uses stick movement "
            "independent of head look.")),
+    live(d(VrTurnSpeed, "vr_turn_speed", 2.0, 1.0, 4.0,
+           "VR right-stick horizontal turning multiplier. Physical head turning stays one-to-one; 1 uses the native stick rate.")),
     live(b(VrShortcuts, "vr_shortcuts", true,
            "VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot.")),
     live(d(VrSharpness, "vr_sharpness", 0.0, 0.0, 1.0,

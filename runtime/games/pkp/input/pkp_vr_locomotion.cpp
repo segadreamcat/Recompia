@@ -22,6 +22,12 @@ int turn(::Ctx* c, uint64_t, void*) {
     const uint64_t camera = c->x[19];
     if (!guest::ok(camera, kCamIdle + 4) || guest::rd<int8_t>(camera + kCamPlayer) != 0)
         return 0;
+    // The emitted site is after the native stick load, before its dead zone and
+    // yaw integration. Scale only a live XR stick above that same threshold.
+    const auto pad = xr::pad();
+    const float stick = c->v[0].f[0];
+    if (pad.active && std::abs(pad.rx) > 8192 && std::isfinite(stick) && std::fabs(stick) > .25f)
+        c->v[0].f[0] = stick * static_cast<float>(settings::get_double(settings::Key::VrTurnSpeed));
     const bool native_heading =
         settings::get_bool(settings::Key::VrFirstPerson) && settings::get_bool(settings::Key::VrHeadSteering) && !vr_avatar::swimming();
     if (!native_heading) {
