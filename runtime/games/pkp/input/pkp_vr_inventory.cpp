@@ -139,7 +139,9 @@ void game_frame(::Ctx*) {
             g.since = now;
             g.seen_menu = false;
             g.open_since = 0;
-            notices::post("vr-bag", "Bag: use the item slots, or grip the red camera beside them. X also draws the camera.", 5);
+            notices::post("vr-bag",
+                          "Bag: click a free-hand grip away from the bag to change pages. Grip an item or the red camera to take it out.",
+                          5);
         } else if (!g.grip[g.hand])
             close();
     }
@@ -241,6 +243,7 @@ void game_frame(::Ctx*) {
         for (int h = 0; h < 2; ++h) {
             const auto hv = xr::hand_view(h);
             const bool trigger = hv.trigger > .6f, grabbing = hv.squeeze > .6f;
+            bool item_contact = false;
             if (h != g.object.hand() && !acquired[h]) {
                 if (g.tip_valid[h]) {
                     const auto d = g.tip[h] - center;
@@ -248,6 +251,7 @@ void game_frame(::Ctx*) {
                     const bool over =
                         std::fabs(side) < g.panel.width * .5f && std::fabs(y) < g.panel.height * .5f && depth > -.12f && depth < .10f;
                     g.panel.item_hover |= over;
+                    item_contact = over;
                     if (grabbing && !g.grab_was[h] && over && g.panel.open > .9f) {
                         vr_feeding::bag_pick(h);
                         press(hid::kBtnA, now);
@@ -275,6 +279,12 @@ void game_frame(::Ctx*) {
                     }
                 }
             }
+            // The bag captures L/R to reserve spatial grips, so explicitly route
+            // an otherwise unused fresh grip back to the native page controls.
+            // Contact grips remain exclusive to equipping, moving or camera use.
+            if (hv.grip.valid && fresh[h] && h != g.object.hand() && !acquired[h] && !item_contact && g.panel.open > .9f &&
+                now >= g.pulse_until)
+                press(h ? hid::kBtnR : hid::kBtnL, now);
             g.grab_was[h] = grabbing;
             g.trigger_was[h] = trigger;
         }

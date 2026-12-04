@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: restore backpack storage-page switching with a free-hand grip away from the bag while preserving case, item and camera grabs. Update: runtime only; existing shaders are retained.
+
 - VR: pad the watch-wheel cutout in the floating HUD so its antialiased white rim does not remain in the world as a sliver. Update: runtime only; existing shaders are retained.
 
 - VR: make controller stick turning twice as fast by default, with a live Turn Speed control in the native VR Controls and held device Movement pages; physical turning remains one-to-one. Update: runtime only; existing shaders are retained.
