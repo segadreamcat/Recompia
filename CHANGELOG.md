@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: retain first-person steering and manual camera control during Surf, and keep the ride offset independent of movement-driven body turns. Update: runtime only; existing shaders are retained.
+
 - VR: enlarge the backpack panel and item hit areas a further 20% while retaining the existing image mapping. Update: runtime only; existing shaders are retained.
 
 - VR: release visible falling seeds on planting input, retain the drop through native input locks and stack changes, and use the native forward plot when the hand ray misses. Update: runtime only; existing shaders are retained.

@@ -194,13 +194,15 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         if (!guest::read(pos, point, sizeof point)) return 0;
         for (float value : point) if (!std::isfinite(value)) return 0;
         V3 first_eye{point[0], point[1] + static_cast<float>(settings::get_double(settings::Key::VrEyeHeight)) * 100.f, point[2]};
-        float body_heading=0;
-        const bool riding = first && vr_avatar::swimming(&body_heading);
-        if(riding) {
-            const float forward=static_cast<float>(settings::get_double(settings::Key::VrSwimForward))*100.f;
-            first_eye={point[0]+std::sin(body_heading)*forward,
-                       point[1]+static_cast<float>(settings::get_double(settings::Key::VrSwimHeight))*100.f,
-                       point[2]+std::cos(body_heading)*forward};
+        const bool riding = first && vr_avatar::swimming();
+        if (riding) {
+            // Body facing follows the last movement direction. Attaching the
+            // seat to it swings the eye around the mount on sideways/back input.
+            // Use the stable view basis; tracked head look remains independent.
+            const float forward = static_cast<float>(settings::get_double(settings::Key::VrSwimForward)) * 100.f;
+            first_eye = {point[0] - g.yaw_s * forward,
+                         point[1] + static_cast<float>(settings::get_double(settings::Key::VrSwimHeight)) * 100.f,
+                         point[2] - g.yaw_c * forward};
         }
         g.anchor = first ? first_eye : V3{g.game[0], g.game[1], g.game[2]};
         g.latched_frame = e.frame;

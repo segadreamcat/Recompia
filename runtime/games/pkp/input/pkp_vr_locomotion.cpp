@@ -4,7 +4,6 @@
 #include "core/pkp_settings.h"
 #include "input/pkp_play_internal.h"
 #include "nxrt/xr.h"
-#include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_camera.h"
 #include "ui/pkp_menu.h"
 #include <atomic>
@@ -29,7 +28,7 @@ int turn(::Ctx* c, uint64_t, void*) {
     if (pad.active && std::abs(pad.rx) > 8192 && std::isfinite(stick) && std::fabs(stick) > .25f)
         c->v[0].f[0] = stick * static_cast<float>(settings::get_double(settings::Key::VrTurnSpeed));
     const bool native_heading =
-        settings::get_bool(settings::Key::VrFirstPerson) && settings::get_bool(settings::Key::VrHeadSteering) && !vr_avatar::swimming();
+        settings::get_bool(settings::Key::VrFirstPerson) && settings::get_bool(settings::Key::VrHeadSteering);
     if (!native_heading) {
         // Restore the ordinary native basis when leaving this locomotion mode.
         const float previous = g.applied.exchange(0);
