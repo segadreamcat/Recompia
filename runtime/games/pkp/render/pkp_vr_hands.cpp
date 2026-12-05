@@ -539,7 +539,7 @@ void game_frame(::Ctx *c) {
         g.vine_start = 0;
     }
     vr_feedback::draw(g.scene);
-    vr_feeding::draw(g.scene);
+    vr_feeding::draw(g.scene, left, right);
     vr_placement::draw(g.scene);
     vr_petting::draw(g.scene);
     const uint8_t skill = guest::ok(character + kSelectedSkill, 1) ? guest::rd<uint8_t>(character + kSelectedSkill) : 0;

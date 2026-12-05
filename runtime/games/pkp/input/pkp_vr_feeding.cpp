@@ -390,7 +390,7 @@ void vr_feeding::merge_input(uint64_t& buttons, uint64_t& capture) {
     if (g.offering && qpc::now_ns() < g.pulse_until)
         buttons |= g.pulse_buttons;
 }
-void vr_feeding::draw(xr::SpatialScene& scene) {
+void vr_feeding::draw(xr::SpatialScene& scene, const xr::HandView& left, const xr::HandView& right_hand) {
     const auto now = qpc::now_ns();
     const auto impact_head = xr::head_view();
     if (g.impact_at && now >= g.impact_at && now - g.impact_at < 800000000ull && impact_head.valid &&
@@ -410,12 +410,12 @@ void vr_feeding::draw(xr::SpatialScene& scene) {
     if (!g.offering)
         return;
     const auto head = xr::head_view();
-    const auto hv = xr::hand_view(g.hand);
+    const auto& hv = g.hand ? right_hand : left;
     const auto hand = hv.grip;
     if (!head.valid || !hand.valid)
         return;
     const Vec3 right = rotate(head.quat, {1, 0, 0}), up = rotate(head.quat, {0, 1, 0}),
-               p = g.motion.last ? g.motion.position : held_point(hv, g.hand);
+               p = g.motion.flying ? g.motion.position : held_point(hv, g.hand);
     if (g.awaiting_debit)
         return;
     vr_food_mesh::draw(scene, g.food, g.motion.flying ? g.throw_pose : hv, g.hand, p);

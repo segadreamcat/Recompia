@@ -12,6 +12,7 @@ constexpr float kScale = 3.536f;
 struct Bounds {
     spatial::Vec3 center;
     spatial::Vec3 half;
+    float palm_support = 0;
 };
 Bounds bounds(uint32_t item) {
     static std::mutex mutex;
@@ -21,7 +22,7 @@ Bounds bounds(uint32_t item) {
         return it->second;
     const auto mesh = vr_tool_mesh::food(item);
     if (mesh.empty())
-        return {{0, 0, 0}, {.0275f, .0275f, .02f}};
+        return {{0, 0, 0}, {.0275f, .0275f, .02f}, .0275f};
     spatial::Vec3 lo = spatial::vec(mesh.front().point), hi = lo;
     for (const auto& v : mesh) {
         lo.x = std::min(lo.x, v.point[0]);
@@ -31,7 +32,25 @@ Bounds bounds(uint32_t item) {
         hi.y = std::max(hi.y, v.point[1]);
         hi.z = std::max(hi.z, v.point[2]);
     }
-    const Bounds value{(lo + hi) * .5f, (hi - lo) * .5f};
+    Bounds value{(lo + hi) * .5f, (hi - lo) * .5f};
+    // Intersect the model through its centre along the palm normal. Corners of
+    // an enclosing box do not describe the contact surface of curved produce.
+    const bool carrot = item == 2035;
+    const int axis = carrot ? 2 : 1, across = carrot ? 1 : 2;
+    const float center[] = {value.center.x, value.center.y, value.center.z};
+    const float half[] = {value.half.x, value.half.y, value.half.z};
+    float bottom = 1e30f;
+    for (size_t i = 0; i + 2 < mesh.size(); i += 3) {
+        const auto *a = mesh[i].point, *b = mesh[i + 1].point, *c = mesh[i + 2].point;
+        const float bx = b[0] - a[0], by = b[across] - a[across], cx = c[0] - a[0], cy = c[across] - a[across];
+        const float det = bx * cy - by * cx;
+        if (std::fabs(det) < 1e-12f) continue;
+        const float x = center[0] - a[0], y = center[across] - a[across];
+        const float u = (x * cy - y * cx) / det, v = (bx * y - by * x) / det;
+        if (u >= -.0001f && v >= -.0001f && u + v <= 1.0001f)
+            bottom = std::min(bottom, a[axis] + u * (b[axis] - a[axis]) + v * (c[axis] - a[axis]));
+    }
+    value.palm_support = bottom < 1e30f ? std::clamp(center[axis] - bottom, 0.f, half[axis]) : half[axis];
     cache.emplace(item, value);
     return value;
 }
@@ -46,25 +65,20 @@ Axes axes(uint32_t item, const vr_hand_mesh::Frame& frame) {
         const Vec3 up = norm(vr_hand_mesh::direction(frame, {0, 1, 0}));
         return {norm(right), up, norm(cross(right, up))};
     }
-    // Fruit stems remain gravity-up even when the controller grip is rolled.
-    right.y = 0;
-    if (length(right) < .1f)
-        right = {1, 0, 0};
+    // Held fruit turns with the wrist, with its underside seated in the palm.
+    // Keeping it gravity-up made a rolled hand carry it off to the side.
     right = norm(right);
-    return {right, {0, 1, 0}, norm(cross(right, {0, 1, 0}))};
+    const Vec3 up = norm(vr_hand_mesh::direction(frame, {0, 0, 1}));
+    return {right, up, norm(cross(right, up))};
 }
 } // namespace
 spatial::Vec3 held_point(uint32_t item, const xr::HandView& hand, int side) {
     const auto frame = vr_hand_mesh::frame(hand, side);
     const auto b = bounds(item);
-    const auto a = axes(item, frame);
     const auto normal = spatial::norm(vr_hand_mesh::direction(frame, {0, 0, 1}));
-    // Project the oriented bounds onto the palm normal, so changing size or hold
-    // orientation never leaves half the produce embedded in the hand.
-    const float support = (std::fabs(spatial::dot(a.right, normal)) * b.half.x + std::fabs(spatial::dot(a.up, normal)) * b.half.y +
-                           std::fabs(spatial::dot(a.front, normal)) * b.half.z) *
-                          kScale;
-    return vr_hand_mesh::point(frame, {0, .34f, .10f}) + normal * (.008f + support);
+    // The glove's inner surface is at local Z=.11 at this palm position.
+    // A slight overlap makes contact visible without sinking the food's body.
+    return vr_hand_mesh::point(frame, {0, .34f, .11f}) + normal * (b.palm_support * kScale - .002f);
 }
 void prepare(uint32_t item) { (void)vr_tool_mesh::food(item); }
 float extent(uint32_t item, const xr::HandView& hand, int side, spatial::Vec3 axis) {

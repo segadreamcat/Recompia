@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: seat held food against the palm surface, turn it with the wrist, and draw it from the same tracked pose as the glove. Update: runtime only; existing shaders are retained.
+
 - VR: retain first-person steering and manual camera control during Surf, and keep the ride offset independent of movement-driven body turns. Update: runtime only; existing shaders are retained.
 
 - VR: enlarge the backpack panel and item hit areas a further 20% while retaining the existing image mapping. Update: runtime only; existing shaders are retained.
