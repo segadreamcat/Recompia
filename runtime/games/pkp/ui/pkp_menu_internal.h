@@ -118,6 +118,7 @@ struct State {
 State& st();
 
 // ---- reading the game's panes (pkp_menu_scan.cpp) ----
+// Scan-thread page cache. Other threads use guest::ok instead.
 bool ok(uint64_t a, uint64_t n);
 bool has(const std::string& s, const char* k);
 bool rect_from(const float* m, float m14, uint32_t size, uint8_t anchor, Pane* out);

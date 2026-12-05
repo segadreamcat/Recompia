@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+- VR: prevent inventory-opening heap corruption by keeping pane draw observers out of the menu scanner’s private page cache. Update: runtime only; the game shader cache is retained.
 +
 +- VR: synchronize device-wide idle waits with the headset queue while retaining independent queue locks during ordinary rendering.
 +- VR: halve overhead speech-bubble size around its projected tail, inset edge bubbles and remove the native oversized copy from the lifted HUD.

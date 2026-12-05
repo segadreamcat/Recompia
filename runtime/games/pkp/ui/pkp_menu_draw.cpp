@@ -105,7 +105,8 @@ bool pane_mark(uint64_t pane, uint32_t frame) {
             d.observer_mask = 0;
             for (uint32_t i = 0; i < menu_draw::count; ++i) {
                 const size_t n = std::strlen(menu_draw::clients[i].name);
-                if (name && ok(name, n + 1) && std::memcmp(reinterpret_cast<const void*>(name), menu_draw::clients[i].name, n + 1) == 0)
+                // The draw thread must not touch the scanner's per-scan page cache.
+                if (name && guest::ok(name, n + 1) && std::memcmp(reinterpret_cast<const void*>(name), menu_draw::clients[i].name, n + 1) == 0)
                     d.observer_mask |= 1u << i;
             }
         }
