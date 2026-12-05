@@ -4,8 +4,9 @@
 #include <cstdint>
 namespace nxrt::games::pkp::menu_touch {
 // Deliberate touch on the native 1920x1080 UI canvas. Selection is confirmed
-// before sending A.
-bool request(float x, float y, uint64_t expected = 0);
+// before sending A. With confirm false the cursor only moves to the entry (no A,
+// and a tapped footer never sends A), for screens where A commits something.
+bool request(float x, float y, uint64_t expected = 0, bool confirm = true);
 void set_active(bool active);
 void set_dialogue_active(bool active);
 void set_bag_active(bool active);

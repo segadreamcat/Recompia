@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A tracked workbench over the game's crafting screen. Only ordinary native A
 // confirmations are emitted; recipe eligibility, costs and output stay native.
+// A on the screen is Confirm (it crafts at once), so while the bench is up the
+// controller's own A is held back and three hammer hits are the only way to
+// craft. Pointing only moves the cursor. A comes back for a few seconds after a
+// hammer craft so the result popups can be dismissed.
 #include "render/pkp_vr_crafting.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/input_source.h"
+#include "nxrt/log.h"
 #include "nxrt/qpc.h"
 #include "nxrt/spatial_mesh.h"
 #include "render/pkp_vr_camera.h"
@@ -20,7 +25,7 @@ namespace nxrt::games::pkp {
 namespace {
 using namespace spatial;
 struct State {
-  uint64_t base = 0, epoch = 0, last = 0, hit = 0, pulse = 0;
+  uint64_t base = 0, epoch = 0, last = 0, hit = 0, pulse = 0, a_free = 0;
   std::atomic<uint64_t> seen{0};
   bool active = false, placed = false, grip[2] = {}, trigger[2] = {},
        armed = false;
@@ -48,6 +53,7 @@ void frame(::Ctx *) {
     g.hand = -1;
     g.strikes = 0;
     g.pulse = 0;
+    g.a_free = 0;
     g.last = 0;
     g.armed = false;
     for (int h = 0; h < 2; ++h) {
@@ -146,7 +152,8 @@ bool vr_crafting::draw(xr::SpatialScene &scene) {
           const float u = dot(d, g.right) / 1.20f + .5f, v = .5f - d.y / 1.20f;
           if (t > 0 && t < 3 && u >= 0 && u <= 1 && v >= .21875f &&
               v <= .78125f)
-            menu_touch::request(u * 1920, (v - .21875f) / .5625f * 1080);
+            menu_touch::request(u * 1920, (v - .21875f) / .5625f * 1080, 0,
+                                false);
         }
       }
     }
@@ -177,6 +184,8 @@ bool vr_crafting::draw(xr::SpatialScene &scene) {
         if (++g.strikes == 3) {
           g.strikes = 0;
           g.pulse = now + 90000000ull;
+          g.a_free = now + 4000000000ull;
+          NXLOG_I("vr", "crafting: three hammer hits, confirming");
         }
       }
       g.previous = tip;
@@ -202,10 +211,13 @@ bool vr_crafting::draw(xr::SpatialScene &scene) {
 void vr_crafting::merge_input(uint64_t &buttons, uint64_t &capture) {
   if (!g.active)
     return;
+  const uint64_t now = qpc::now_ns();
   capture |= hid::btn(hid::kBtnL) | hid::btn(hid::kBtnR) |
              hid::btn(hid::kBtnZL) | hid::btn(hid::kBtnZR);
-  buttons |= menu_touch::buttons();
-  if (qpc::now_ns() < g.pulse)
+  if (now >= g.a_free)
+    capture |= hid::btn(hid::kBtnA);
+  buttons |= menu_touch::buttons() & ~hid::btn(hid::kBtnA);
+  if (now < g.pulse)
     buttons |= hid::btn(hid::kBtnA);
 }
 const Feature kVrCraftingFeature = {.name = "vr_crafting",

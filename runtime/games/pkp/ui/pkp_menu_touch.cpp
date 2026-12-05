@@ -17,6 +17,7 @@ struct Touch {
     uint64_t expected = 0, target = 0, deadline = 0, next = 0, until = 0, pulse = 0;
     uint32_t layout = 0, sub = 0;
     int steps = 0, confirmations = 0;
+    bool select_only = false;
 };
 struct State {
     std::mutex mutex;
@@ -83,7 +84,7 @@ void cancel() {
     g.pad_until.store(0);
     g.pad_buttons.store(0);
 }
-bool request(float x, float y, uint64_t expected) {
+bool request(float x, float y, uint64_t expected, bool confirm) {
     if (!std::isfinite(x) || !std::isfinite(y) || x < 0 || x > 1920 || y < 0 || y > 1080)
         return false;
     std::lock_guard lock(g.mutex);
@@ -94,10 +95,11 @@ bool request(float x, float y, uint64_t expected) {
     g.touch.expected = expected;
     g.touch.x = x;
     g.touch.y = y;
+    g.touch.select_only = !confirm;
     return true;
 }
 namespace {
-bool select_target(float x, float y, uint64_t expected) {
+bool select_target(float x, float y, uint64_t expected, bool select_only) {
     const auto& s = menu_detail::st();
     // Test the smallest drawn pane before dispatching. Guide roots may cover the whole canvas.
     const menu_detail::Pane *guide=nullptr;
@@ -107,7 +109,7 @@ bool select_target(float x, float y, uint64_t expected) {
     }
     if (guide && !expected) {
         uint64_t buttons=0;
-        if(key_guide::tap(s.layouts[guide->lay].ptr,&buttons)) {
+        if(key_guide::tap(s.layouts[guide->lay].ptr,&buttons)&&(!select_only||(buttons&=~hid::btn(hid::kBtnA)))) {
             g.touch={};g.touch.pulse=buttons;g.touch.until=qpc::now_ns()+120000000ull;
             NXLOG_I("vr","surface touch: native footer '%s' rect %.0f,%.0f..%.0f,%.0f mask 0x%llx",guide->name,guide->x0,guide->y0,guide->x1,guide->y1,static_cast<unsigned long long>(buttons));return true;
         }
@@ -137,6 +139,7 @@ bool select_target(float x, float y, uint64_t expected) {
     g.touch.layout = target->lay_id;
     g.touch.sub = target->lay_sub;
     g.touch.deadline = qpc::now_ns() + 3500000000ull;
+    g.touch.select_only = select_only;
     NXLOG_I("vr", "phone touch: requested '%s' at %.0f,%.0f", target->name, x, y);
     return true;
 }
@@ -172,6 +175,11 @@ uint64_t advance() {
         // observations.
         if (++g.touch.confirmations < 2) {
             g.touch.next = now + 65000000ull;
+            return 0;
+        }
+        if (g.touch.select_only) {
+            NXLOG_I("vr", "phone touch: selected '%s' (no confirm)", target->name);
+            g.touch = {};
             return 0;
         }
         NXLOG_I("vr", "phone touch: confirmed '%s'", target->name);
@@ -241,8 +249,9 @@ void frame() {
     if (g.touch.pending) {
         const float x = g.touch.x, y = g.touch.y;
         const auto expected = g.touch.expected;
+        const bool select_only = g.touch.select_only;
         g.touch = {};
-        select_target(x, y, expected);
+        select_target(x, y, expected, select_only);
     }
     const uint64_t buttons = advance();
     g.pad_buttons.store(buttons, std::memory_order_relaxed);

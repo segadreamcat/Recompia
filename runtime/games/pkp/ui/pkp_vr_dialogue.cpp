@@ -68,23 +68,29 @@ bool vr_dialogue::draw(xr::SpatialScene& scene, const float*) {
         g.right = norm(cross(forward, {0, 1, 0}));
         g.normal = forward * (-1.f);
         g.center = vec(head.center) + forward * 1.25f + Vec3{0, .22f, 0};
-        g.buttons = vec(head.center) + forward * .60f + Vec3{0, -.10f, 0};
+        // Touch buttons sit low at chest height, out of the way of the conversation text above them.
+        g.buttons = vec(head.center) + forward * .50f + Vec3{0, -.34f, 0};
         g.placed = true;
     }
     // Keep the original native conversation visible at a fixed, readable distance.
     image(scene, g.center, g.right, g.up, 1.8f, 1.8f, 0, 0, 1, 1);
     menu_touch::Target targets[6];
     const size_t n = menu_touch::targets(targets, 6);
-    for (size_t i = 0; i < (n ? n : 1); ++i) {
-        const Vec3 center = g.buttons + g.up * (.12f - static_cast<float>(i) * .105f);
+    // A plain conversation gets one small "next" button. Menus with their own cursor (the bag, shops) get none:
+    // A there is not "continue", and the old full-width label floated over them.
+    const bool next = !n && !menu_has_selection();
+    for (size_t i = 0; i < (n ? n : next ? 1 : 0); ++i) {
+        const Vec3 center = g.buttons + g.up * (n ? .12f - static_cast<float>(i) * .105f : 0.f);
+        const float bw = n ? .48f : .17f, bh = n ? .09f : .055f;
         MeshWriter w(scene);
-        w.rounded_box(center - g.normal * .003f, g.right, g.up, .48f, .09f, .005f, .012f, {.025f, .065f, .09f});
+        w.rounded_box(center - g.normal * .003f, g.right, g.up, bw, bh, .005f, .012f, {.025f, .065f, .09f});
         if (n) {
             const auto& t = targets[i];
             image(scene, center + g.normal * .001f, g.right, g.up, .46f, .075f, t.x0 / 1920.f, .5f + (t.y0 / 1080.f - .5f) * .5625f,
                   t.x1 / 1920.f, .5f + (t.y1 / 1080.f - .5f) * .5625f);
         } else
-            vr_widgets::text(scene, center - g.right * .09f + g.up * .016f + g.normal * .004f, g.right, g.up, .004f, "CONTINUE");
+            vr_widgets::text(scene, center - g.right * .033f + g.up * .008f + g.normal * .004f, g.right, g.up, .0022f, "NEXT",
+                             {.85f, .9f, .95f});
         for (int h = 0; h < 2; ++h) {
             const auto hand = xr::hand_view(h);
             const auto f = vr_hand_mesh::frame(hand, h);
@@ -92,7 +98,7 @@ bool vr_dialogue::draw(xr::SpatialScene& scene, const float*) {
                 continue;
             const auto tip = vr_hand_mesh::index_tip(f, hand.trigger), d = tip - center;
             const float x = dot(d, g.right), y = dot(d, g.up), depth = dot(d, g.normal);
-            const bool over = std::fabs(x) < .24f && std::fabs(y) < .045f;
+            const bool over = std::fabs(x) < bw * .5f && std::fabs(y) < bh * .5f;
             if (depth > .045f)
                 g.armed[h] = true;
             if (!over || depth < -.025f || depth > .014f || !g.armed[h] || now - g.touched < 300000000ull)
