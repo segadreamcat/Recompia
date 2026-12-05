@@ -8,10 +8,10 @@
 #include <unordered_map>
 namespace nxrt::games::pkp::vr_food_mesh {
 namespace {
-constexpr float kScale = 1.6f;
+constexpr float kScale = 2.72f;
 struct Bounds {
     spatial::Vec3 center;
-    float height;
+    spatial::Vec3 half;
 };
 Bounds bounds(uint32_t item) {
     static std::mutex mutex;
@@ -21,7 +21,7 @@ Bounds bounds(uint32_t item) {
         return it->second;
     const auto mesh = vr_tool_mesh::food(item);
     if (mesh.empty())
-        return {{0, 0, 0}, .055f};
+        return {{0, 0, 0}, {.0275f, .0275f, .02f}};
     spatial::Vec3 lo = spatial::vec(mesh.front().point), hi = lo;
     for (const auto& v : mesh) {
         lo.x = std::min(lo.x, v.point[0]);
@@ -31,25 +31,56 @@ Bounds bounds(uint32_t item) {
         hi.y = std::max(hi.y, v.point[1]);
         hi.z = std::max(hi.z, v.point[2]);
     }
-    const Bounds value{(lo + hi) * .5f, hi.y - lo.y};
+    const Bounds value{(lo + hi) * .5f, (hi - lo) * .5f};
     cache.emplace(item, value);
     return value;
+}
+struct Axes {
+    spatial::Vec3 right, up, front;
+};
+Axes axes(uint32_t item, const vr_hand_mesh::Frame& frame) {
+    using namespace spatial;
+    Vec3 right = vr_hand_mesh::direction(frame, {1, 0, 0});
+    if (item == 2035) {
+        // The carrot model's long axis is +Y. Lay it along the fingers, on the palm.
+        const Vec3 up = norm(vr_hand_mesh::direction(frame, {0, 1, 0}));
+        return {norm(right), up, norm(cross(right, up))};
+    }
+    // Fruit stems remain gravity-up even when the controller grip is rolled.
+    right.y = 0;
+    if (length(right) < .1f)
+        right = {1, 0, 0};
+    right = norm(right);
+    return {right, {0, 1, 0}, norm(cross(right, {0, 1, 0}))};
 }
 } // namespace
 spatial::Vec3 held_point(uint32_t item, const xr::HandView& hand, int side) {
     const auto frame = vr_hand_mesh::frame(hand, side);
     const auto b = bounds(item);
-    // Seat the underside on the inner palm; keep the item's full height above it.
-    return vr_hand_mesh::point(frame, {0, .34f, .10f}) + vr_hand_mesh::direction(frame, {0, 0, 1}) * (.008f + b.height * kScale * .5f);
+    const auto a = axes(item, frame);
+    const auto normal = spatial::norm(vr_hand_mesh::direction(frame, {0, 0, 1}));
+    // Project the oriented bounds onto the palm normal, so changing size or hold
+    // orientation never leaves half the produce embedded in the hand.
+    const float support = (std::fabs(spatial::dot(a.right, normal)) * b.half.x + std::fabs(spatial::dot(a.up, normal)) * b.half.y +
+                           std::fabs(spatial::dot(a.front, normal)) * b.half.z) *
+                          kScale;
+    return vr_hand_mesh::point(frame, {0, .34f, .10f}) + normal * (.008f + support);
 }
 void prepare(uint32_t item) { (void)vr_tool_mesh::food(item); }
+float extent(uint32_t item, const xr::HandView& hand, int side, spatial::Vec3 axis) {
+    const auto a = axes(item, vr_hand_mesh::frame(hand, side));
+    const auto b = bounds(item);
+    return (std::fabs(spatial::dot(a.right, axis)) * b.half.x + std::fabs(spatial::dot(a.up, axis)) * b.half.y +
+            std::fabs(spatial::dot(a.front, axis)) * b.half.z) *
+           kScale;
+}
 void draw(xr::SpatialScene& scene, uint32_t item, const xr::HandView& hand, int side, spatial::Vec3 center) {
     using namespace spatial;
     const auto frame = vr_hand_mesh::frame(hand, side);
     if (!frame.valid)
         return;
-    const auto right = vr_hand_mesh::direction(frame, {1, 0, 0}), up = vr_hand_mesh::direction(frame, {0, 0, 1}),
-               front = vr_hand_mesh::direction(frame, {0, -1, 0});
+    const auto a = axes(item, frame);
+    const auto right = a.right, up = a.up, front = a.front;
     MeshWriter writer(scene);
     const auto mesh = vr_tool_mesh::food(item);
     if (mesh.empty()) {

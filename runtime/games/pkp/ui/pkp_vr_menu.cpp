@@ -23,7 +23,14 @@ struct Page {
     int count = 6;
 };
 constexpr Key action = Key::Count;
-constexpr Page pages[] = {{"MOVES",
+constexpr Page pages[] = {{"INTERACTIONS",
+                           {{"TWO HAND FOOD", Key::VrTwoHandItems},
+                            {"PHYSICAL PLANTING", Key::VrPhysicalPlanting},
+                            {"CONTROLLER BUILD", Key::VrControllerBuilding},
+                            {"TOUCH DIALOGUE", Key::VrTouchDialogue},
+                            {"TARGET HAPTICS", Key::VrTargetHaptics},
+                            {"WATCH RECENTER", Key::VrWatchRecenter}}},
+                          {"MOVES",
                            {{"PHYSICAL MOVES", Key::VrWhipCast},
                             {"CLICK GRIP TOOLS", Key::VrGripToggle},
                             {"TARGET MARKER", Key::VrTargetMarker},

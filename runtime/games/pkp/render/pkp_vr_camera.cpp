@@ -81,6 +81,7 @@ struct State {
     bool latched = false;
     uint64_t latched_frame = 0, reference_epoch = 0;
     bool origin_valid = false;
+    std::atomic<bool> recenter_pending{false};
     float origin[3] = {};
     std::mutex aim_mutex;
     bool aim_valid = false;
@@ -159,6 +160,8 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
     // of the same headset frame reuses them, so the two eyes differ only by the headset's own eye offset
     const bool first = (follow || vr_photo::active()) && settings::get_bool(settings::Key::VrFirstPerson);
     if (first != g.first_person) { g.first_person = first; g.latched = false; g.origin_valid = false; }
+    if (e.eye != 2 && (!g.latched || e.frame != g.latched_frame) && g.recenter_pending.exchange(false))
+        g.origin_valid = false;
     if (!g.origin_valid || e.reference_epoch != g.reference_epoch) {
         std::memcpy(g.origin, e.center, sizeof g.origin);
         g.reference_epoch = e.reference_epoch;
@@ -388,6 +391,7 @@ void remove() {
     g.valid = false;
     g.playing.store(false, std::memory_order_relaxed);
     g.latched = g.origin_valid = false;
+    g.recenter_pending = false;
     { std::lock_guard<std::mutex> lk(g.aim_mutex); g.aim_valid = false; }
     g.eye_in_view.store(-1);
     g.placed.store(0), g.projected.store(0);
@@ -403,6 +407,7 @@ void status_text(char* buf, size_t n) {
 
 bool vr_camera::first_person_active() { return xr::running() && g.world && g.first_person; }
 
+void vr_camera::recenter() { g.recenter_pending.store(true); }
 bool vr_camera::follows_player() { return g.world && !g.scripted && g.first_person && g.playing.load(); }
 
 bool vr_camera::owns_projection(uint64_t camera) {

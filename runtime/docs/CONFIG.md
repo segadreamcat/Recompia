@@ -439,7 +439,13 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_custom_grips` | `1` | `1` `0` | `NXRT_PKP_VR_CUSTOM_GRIPS` | Use saved controller-relative bag, Pokedex and camera hold calibration. |
 | `pkp` | `vr_grip_toggle` | `1` | `1` `0` | `NXRT_PKP_VR_GRIP_TOGGLE` | Click grip to toggle tools; off requires holding grip to keep a tool transformed. |
 | `pkp` | `vr_pet_reactions` | `1` | `1` `0` | `NXRT_PKP_VR_PET_REACTIONS` | Different head-scratch and body-stroke feedback with a small contact heart. |
-| `pkp` | `vr_hand_feeding` | `1` | `1` `0` | `NXRT_PKP_VR_HAND_FEEDING` | Equip food from the bag to hold it. Bring it to your mouth to eat, or reach to a creature and click grip to give one. |
+| `pkp` | `vr_hand_feeding` | `1` | `1` `0` | `NXRT_PKP_VR_HAND_FEEDING` | Hold equipped food with a live remaining count. Eat or grip-offer one; another appears after a confirmed debit if any remain. |
+| `pkp` | `vr_two_hand_items` | `1` | `1` `0` | `NXRT_PKP_VR_TWO_HAND_ITEMS` | Pass equipped food between hands; hold and release grip to toss it, grip to catch it. |
+| `pkp` | `vr_physical_planting` | `1` | `1` `0` | `NXRT_PKP_VR_PHYSICAL_PLANTING` | Place an equipped seed on the soil with a short hand dwell; native planting validates and consumes it. |
+| `pkp` | `vr_controller_building` | `1` | `1` `0` | `NXRT_PKP_VR_CONTROLLER_BUILDING` | Aim building from the held-item controller; wrist turn rotates and trigger places using native rules. |
+| `pkp` | `vr_touch_dialogue` | `1` | `1` `0` | `NXRT_PKP_VR_TOUCH_DIALOGUE` | Pin native conversations at reading distance and enlarge native responses into touch buttons. |
+| `pkp` | `vr_target_haptics` | `1` | `1` `0` | `NXRT_PKP_VR_TARGET_HAPTICS` | A short controller tick when a physical move acquires a solid target; no repeated buzz while held steady. |
+| `pkp` | `vr_watch_recenter` | `1` | `1` `0` | `NXRT_PKP_VR_WATCH_RECENTER` | Hold the small REC button next to the left watch for one second to reset standing position and eye-height offset. |
 | `pkp` | `vr_eye_height` | `1.2` | `0.6` to `2.2` (clamped into it) | `NXRT_PKP_VR_EYE_HEIGHT` | First-person eye height above the character in blocks, before tracked head movement. |
 | `pkp` | `vr_haptic_strength` | `1` | `0` to `2` (clamped into it) | `NXRT_PKP_VR_HAPTIC_STRENGTH` | Strength of optional creature-contact and move feedback. |
 | `pkp` | `menu_mouse` | `1` | `1` `0` | `NXRT_PKP_MENU_MOUSE` | The mouse pointer in the game's menus. Next start. |

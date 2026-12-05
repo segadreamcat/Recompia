@@ -143,7 +143,8 @@ struct Held {
 struct State {
     uint64_t base = 0;
     Held held;
-    View gesture;
+    View gesture, item_view;
+    uint64_t item_until = 0;
     uint64_t gesture_until = 0;
     uint64_t logged = 0;
     uint64_t logged_pitch = 0;
@@ -168,6 +169,8 @@ uint64_t follow_camera(uint64_t ch) {
 // The follow camera cam's view now. The crosshair is the view's centre: with the over-the-shoulder camera (pkp_view_offset.h) the view is
 // moved off the follow camera's eye and look-at by an offset, so the ray starts there and runs parallel (zero offset: the camera's own eye).
 View live_view(uint64_t cam) {
+    if (qpc::now_ns() < g.item_until)
+        return g.item_view;
     if (qpc::now_ns() < g.gesture_until) return g.gesture;
     View tracked;
     if (vr_camera::aim_ray(tracked.eye, tracked.dir, vr_camera::first_person_active())) return tracked;
@@ -217,7 +220,9 @@ int feet_row(uint64_t ch) { return static_cast<int>(std::floor((rd<float>(ch + k
 
 // h: cells from the character's column. bx, bz, bh: the column of the cell the ray crossed right before the hit, the side of the hit it
 // came from, and its h; bh -1 when that cell was not tested empty (skipped as far or behind).
-struct RayHit { int x = 0, y = 0, z = 0, h = 0, bx = 0, bz = 0, bh = 0; };
+struct RayHit {
+    int x = 0, y = 0, z = 0, h = 0, bx = 0, bz = 0, bh = 0, by = 0;
+};
 
 // Walk the cell grid along view v's ray from the eye; the first solid cell within reach cells of the character's column is the hit.
 // Cells before the ray gets near the character are skipped; past the kReach box only cells in front of the character count. record: the
@@ -244,7 +249,7 @@ bool camera_ray(const View& v, uint64_t ch, RayHit& r, int reach, bool record = 
     }
     using aim_debug::Step;
     bool entered_reach = false;
-    int lx = 0, lz = 0, lh = -1;   // the last cell tested empty (lh -1: the cell before was not tested)
+    int lx = 0, lz = 0, lh = -1, ly = 0; // the last cell tested empty (lh -1: the cell before was not tested)
     for (int n = 0; n < 128; n++) {
         if (tx <= ty && tx <= tz) { x += sx; tx += tdx; }
         else if (ty <= tz) { y += sy; ty += tdy; }
@@ -263,12 +268,12 @@ bool camera_ray(const View& v, uint64_t ch, RayHit& r, int reach, bool record = 
             continue;
         }
         if (solid_cell(x, y, z)) {
-            r = {x, y, z, h, lx, lz, lh};
+            r = {x, y, z, h, lx, lz, lh, ly};
             if (dbg) aim_debug::ray_hit(x, y, z, h);
             return true;
         }
         if (dbg) aim_debug::ray_step(x, y, z, Step::Tested);
-        lx = x, lz = z, lh = h;
+        lx = x, lz = z, lh = h, ly = y;
     }
     return false;
 }
@@ -333,7 +338,7 @@ bool aim_hit(uint64_t ch, int base, int lo, int hi, RayHit& r, aim_debug::Use us
     View v;
     const bool cam = aim_view(ch, v);
     const bool hit = cam && camera_ray(v, ch, r, g.reach);
-    const int d = r.y - base;
+    const int d = (placing && qpc::now_ns() < g.item_until ? r.by : r.y) - base;
     const int h = placing ? r.bh : r.h;
     const char* reject = !cam                ? "follow camera not active"
                          : !hit              ? "no hit"
@@ -376,7 +381,8 @@ int hook_query_base(::Ctx* c, uint64_t, void*) {
     const bool move = aim_hit(ch, feet, rows_down(), rows_up(false), r, aim_debug::Use::Query, placing);
     const int nx = placing ? r.bx : r.x, nz = placing ? r.bz : r.z;
     const int oy = rd<int16_t>(fp - 0xb6);
-    const int ny = move && past_bands(r.y - feet, false) ? r.y : oy;
+    const bool held_placing = placing && qpc::now_ns() < g.item_until;
+    const int ny = move && held_placing ? r.by : (move && past_bands(r.y - feet, false) ? r.y : oy);
     if (aim_debug::on()) aim_debug::query_start(ox, oy, oz, move ? nx : ox, ny, move ? nz : oz);
     if (!move) return 0;
     if (ny != oy) wr<int16_t>(fp - 0xb6, static_cast<int16_t>(ny));
@@ -467,7 +473,8 @@ int hook_pitch(::Ctx* c, uint64_t, void*) {
                                : ret == kSwingLiveReturn ? aim_debug::Use::SwingHit : aim_debug::Use::Other;
     RayHit r;
     const bool hit = camera_ray(v, ch, r, ia ? kReach : g.reach, !ia);
-    const int d = r.y - base;
+    const bool held_placing = ret == kQueryRowReturn && placing_query(rd<uint64_t>(c->x[29])) && qpc::now_ns() < g.item_until;
+    const int d = (held_placing ? r.by : r.y) - base;
     // the cells out that hook_query_base judges the reach by: the cell in front of the hit for a query that places
     const int reach_h = ret == kQueryRowReturn && placing_query(rd<uint64_t>(c->x[29])) ? r.bh : r.h;
     // A swing's shape spans the band's row and the one above, and the game keeps only the upper one when it holds a block (0x7100409160):
@@ -477,6 +484,8 @@ int hook_pitch(::Ctx* c, uint64_t, void*) {
     float pitch = NAN;                               // not finite: the game's own band stays
     const char* why = "row outside the bands: the game's band";
     if (!hit) why = "nothing near: the game's band";
+    else if (held_placing && r.bh >= 1 && r.bh <= 1 + g.extra && d >= rows_down() && d <= rows_up(false))
+        pitch = (t1 + t2) * .5f, band = 0, why = "held-item placement: row already set to the open cell";
     else if (r.h == 0 && r.y != row - 1) why = "own column above the floor: the game's band";
     else if (r.h == 0) pitch = t0 - 0.01f, band = aim_debug::kUnder, why = "down extreme: the cell under the character";
     else if (moves_row && reach_h >= 1 && reach_h <= 1 + g.extra && past_bands(d, swing) && d >= rows_down() && d <= rows_up(swing))
@@ -539,7 +548,46 @@ void install(const FeatureInstall& in) {
 
 }  // namespace
 
-bool aim::vr_target(float target[3], const float *eye, const float *direction) { return begin_vr_strike(0,target,eye,direction); }
+void aim::held_ray(uint64_t now, const float eye[3], const float direction[3]) {
+    if (!now) {
+        g.item_until = 0;
+        return;
+    }
+    for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(eye[i]) || !std::isfinite(direction[i]))
+            return;
+    std::copy(eye, eye + 3, g.item_view.eye);
+    std::copy(direction, direction + 3, g.item_view.dir);
+    g.item_until = now + 150000000ull;
+}
+bool aim::vr_place_target(float target[3], const float eye[3], const float direction[3]) {
+    if (!g.base || !settings::get_bool(settings::Key::CameraAim))
+        return false;
+    const auto player = guest::deref(guest::deref(g.base + kPlayerManager) + kManagerPlayer);
+    if (!player || !follow_camera(player))
+        return false;
+    View view;
+    for (int i = 0; i < 3; ++i) {
+        if (!std::isfinite(eye[i]) || !std::isfinite(direction[i]))
+            return false;
+        view.eye[i] = eye[i];
+        view.dir[i] = direction[i];
+    }
+    RayHit hit;
+    if (!camera_ray(view, player, hit, g.reach, false) || hit.bh < 1 || hit.bh > 1 + g.extra || hit.by - feet_row(player) < rows_down() ||
+        hit.by - feet_row(player) > rows_up(false))
+        return false;
+    // The open cell immediately before the hit, including the vertical face.
+    target[0] = hit.bx * 100.f - 102350.f;
+    target[1] = hit.by * 100.f + 50.f;
+    target[2] = hit.bz * 100.f - 102350.f;
+    return true;
+}
+bool aim::vr_target(float target[3], const float* eye, const float* direction) {
+    if (!eye && !direction && qpc::now_ns() < g.item_until)
+        return begin_vr_strike(0, target, g.item_view.eye, g.item_view.dir);
+    return begin_vr_strike(0, target, eye, direction);
+}
 
 bool aim::begin_vr_strike(uint64_t now_ns, float target[3], const float *eye, const float *direction) {
     if (!g.base || !settings::get_bool(settings::Key::CameraAim)) return false;

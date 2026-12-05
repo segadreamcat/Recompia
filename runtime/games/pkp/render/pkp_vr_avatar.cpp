@@ -35,11 +35,16 @@ bool native_hidden(uint64_t player) {
            (guest::rd<uint8_t>(player + kVisibilityReasons + 2) & 3);
 }
 } // namespace
+bool vr_avatar::hands_visible() {
+    const auto player = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
+    return guest::ok(player + layout::kPlayerForm, 2) && guest::rd<uint16_t>(player + layout::kPlayerForm) == layout::kDittoHumanForm &&
+           !native_hidden(player);
+}
 bool vr_avatar::swimming(float *heading) {
     const uint64_t manager = guest::deref(g.base + layout::kPlayerManager);
     const uint64_t player = guest::deref(manager + layout::kManagerPlayer);
     // Native virtual +0x1d0 reads the current form; 31 is Surf, 1 is the human Ditto form.
-    if (!guest::ok(player, 0x5a46) || guest::rd<uint16_t>(player + 0x5a44) != 31)
+    if (!guest::ok(player, 0x5a46) || guest::rd<uint16_t>(player + layout::kPlayerForm) != 31)
         return false;
     if (heading) {
         uint64_t source = player + layout::kHeading;

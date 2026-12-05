@@ -342,12 +342,20 @@ const Row kVr[] = {
     key_row("VR Saved Device Holds", "Use saved controller-relative bag, Pokedex and camera hold calibration.", settings::Key::VrCustomGrips),
     key_row("VR Click Grip Tools", "Click grip to toggle tools; off requires holding grip to keep a tool transformed.", settings::Key::VrGripToggle),
     key_row("VR Petting Reactions", "Different head-scratch and body-stroke feedback with a small contact heart.", settings::Key::VrPetReactions),
-    key_row("VR Physical Food", "Equip food from the bag to hold it. Bring it to your mouth to eat, or reach to a creature and click grip to give one.", settings::Key::VrHandFeeding),
+    key_row("VR Physical Food", "Hold equipped food with a live remaining count. Eat or grip-offer one; another appears after a confirmed debit if any remain.", settings::Key::VrHandFeeding),
     key_row("VR Eye Height", "First-person eye height above the character in blocks, before tracked head movement.", settings::Key::VrEyeHeight, .05, "%.2f"),
     key_row("VR Contact Strength", "Strength of optional creature-contact and move feedback.", settings::Key::VrHapticStrength, .05, "%.2f"),
 
     key_row("VR Petting Rumble", "Gentle feedback while moving a tracked hand against a nearby creature. Does not change its friendship or start dialogue.", settings::Key::VrPetting),
     key_row("VR Tracked Arms", "Purple hands follow controller grip poses; arms connect to estimated shoulders in first person.", settings::Key::VrHands),
+};
+const Row kVrInteractions[] = {
+    key_row("VR Two-hand Food", "Pass equipped food between hands; hold and release grip to toss it, grip to catch it.", settings::Key::VrTwoHandItems),
+    key_row("VR Physical Planting", "Place an equipped seed on the soil with a short hand dwell; native planting validates and consumes it.", settings::Key::VrPhysicalPlanting),
+    key_row("VR Controller Building", "Aim building from the held-item controller; wrist turn rotates and trigger places using native rules.", settings::Key::VrControllerBuilding),
+    key_row("VR Touchable Dialogue", "Pin native conversations at reading distance and enlarge native responses into touch buttons.", settings::Key::VrTouchDialogue),
+    key_row("VR Target Haptics", "A short controller tick when a physical move acquires a solid target; no repeated buzz while held steady.", settings::Key::VrTargetHaptics),
+    key_row("VR Watch Recenter", "Hold the small REC button next to the left watch for one second to reset standing position and eye-height offset.", settings::Key::VrWatchRecenter),
 };
 const Row kVrMore[] = {
     key_row("VR Turn Speed", "Right-stick horizontal turn speed. 2 is twice the native speed; physical head turning stays one-to-one.", settings::Key::VrTurnSpeed, .25, "%.2fx"),
@@ -415,10 +423,10 @@ constexpr Row kInventory[] = {
 
 }  // namespace
 
-constinit const RowList kVrRows = rows_of(kVr), kVrMoreRows = rows_of(kVrMore), kSoundRows = rows_of(kSound),
-                        kDisplayRows = rows_of(kDisplay), kPerformanceRows = rows_of(kPerformance), kGraphicsRows = rows_of(kGraphics),
-                        kPictureRows = rows_of(kPicture), kMouseRows = rows_of(kMouse), kControllerRows = rows_of(kController),
-                        kGameplayRows = rows_of(kGameplay), kInventoryRows = rows_of(kInventory);
+constinit const RowList kVrRows = rows_of(kVr), kVrMoreRows = rows_of(kVrMore), kVrInteractionRows = rows_of(kVrInteractions),
+                        kSoundRows = rows_of(kSound), kDisplayRows = rows_of(kDisplay), kPerformanceRows = rows_of(kPerformance),
+                        kGraphicsRows = rows_of(kGraphics), kPictureRows = rows_of(kPicture), kMouseRows = rows_of(kMouse),
+                        kControllerRows = rows_of(kController), kGameplayRows = rows_of(kGameplay), kInventoryRows = rows_of(kInventory);
 
 void refresh_audio_devices() {
     g_devices.clear();

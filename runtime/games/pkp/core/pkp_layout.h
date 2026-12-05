@@ -79,6 +79,12 @@ constexpr uint64_t kTableCount = 0x2b70;
 constexpr uint64_t kItemTable = 0x638;
 constexpr uint64_t kItemUseAction = 0x1e;
 constexpr uint16_t kEatFoodAction = 932, kEatMealAction = 939;
+constexpr uint16_t kPlantSeedAction = 9;
+constexpr uint8_t kPlantGuideText = 40, kPlaceGuideText = 158, kRotateGuideText = 92, kRotateAlternateGuideText = 186;
+constexpr uint8_t kWaterGunSkill = 3;
+constexpr uint64_t kSelectedMove = 0x396a;
+constexpr uint64_t kPlayerForm = 0x5a44;
+constexpr uint16_t kDittoHumanForm = 1;
 constexpr uint64_t kItemNameId = 0x22;           // item record: u16 name id (1..kNameIdMax, for kNameOf)
 constexpr uint16_t kNameIdMax = 3000;
 

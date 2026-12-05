@@ -12,10 +12,14 @@
 #include "input/pkp_vr_feeding.h"
 #include "input/pkp_vr_headbutt.h"
 #include "input/pkp_vr_inventory.h"
+#include "input/pkp_vr_placement.h"
+#include "input/pkp_vr_recenter.h"
 #include "input/pkp_vr_rototiller.h"
+#include "input/pkp_vr_watering.h"
 #include "nxrt/config.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
+#include "nxrt/notices.h"
 #include "nxrt/qpc.h"
 #include "nxrt/spatial_math.h"
 #include "nxrt/ui_layer.h"
@@ -32,8 +36,10 @@
 #include "render/pkp_vr_rototiller.h"
 #include "render/pkp_vr_tool_mesh.h"
 #include "ui/pkp_menu.h"
+#include "ui/pkp_vr_dialogue.h"
 #include "ui/pkp_vr_menu.h"
 #include "ui/pkp_vr_status.h"
+#include "ui/pkp_vr_widgets.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -86,7 +92,10 @@ struct State {
     V punch_contact[2], punch_direction[2];
     xr::SpatialScene scene;
 } g;
-bool hand_captured(int hand) { return vr_inventory::captured(hand) || vr_handset::captured(hand) || vr_feeding::captured(hand); }
+bool hand_captured(int hand) {
+    return vr_inventory::captured(hand) || vr_handset::captured(hand) || vr_feeding::captured(hand) || vr_placement::captured(hand) ||
+           vr_dialogue::active();
+}
 void triangle(V a, V b, V c, Color color, float picture = 0, V ua = {}, V ub = {}, V uc = {}) {
     auto &s = g.scene;
     if (s.count + 3 > xr::SpatialScene::kMaxVertices)
@@ -274,6 +283,8 @@ void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const fl
     const auto panel=vr_inventory::panel();
     if(panel.active) { vr_backpack::draw(g.scene,panel); return; }
     if(vr_inventory::hide_models()) return;
+    if (vr_dialogue::draw(g.scene, hud))
+        return;
     static uint64_t last = now;
     const float dt = std::min(static_cast<float>(now - last) * 1e-9f, .1f);
     last = now;
@@ -420,6 +431,9 @@ void reset_interaction() {
     vr_photo::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
     vr_feeding::merge_input(buttons, capture);
+    vr_placement::merge_input(buttons, capture);
+    vr_watering::merge_input(buttons, capture);
+    vr_dialogue::merge_input(buttons, capture);
     buttons |= vr_breath::buttons() | vr_headbutt::buttons();
     xr::spatial_input(buttons,capture,qpc::now_ns()+100000000ull);
 }
@@ -473,7 +487,8 @@ void game_frame(::Ctx *c) {
             hud_band(hud);
             std::copy(hud, hud + 4, g.scene.picture_rect + 4);
             hud_sheet(head, now, hud, nullptr);
-            if((vr_handset::active() || vr_inventory::panel().active || vr_photo::active()) && !vr_avatar::swimming()) {
+            if ((vr_dialogue::active() || vr_handset::active() || vr_inventory::panel().active || vr_photo::active()) &&
+                !vr_avatar::swimming() && vr_avatar::hands_visible()) {
                 if(left_frame.valid)held_glove(left_frame,left);
                 if(right_frame.valid)held_glove(right_frame,right);
             }
@@ -494,6 +509,7 @@ void game_frame(::Ctx *c) {
     }
     vr_feedback::draw(g.scene);
     vr_feeding::draw(g.scene);
+    vr_placement::draw(g.scene);
     vr_petting::draw(g.scene);
     const uint8_t skill = guest::ok(character + kSelectedSkill, 1) ? guest::rd<uint8_t>(character + kSelectedSkill) : 0;
     if (skill != g.skill) NXLOG_I("vr", "selected move %u", skill);
@@ -532,7 +548,7 @@ void game_frame(::Ctx *c) {
             g.morph[h] = std::clamp(g.morph[h] + (claws ? dt : -dt) / .35f, 0.f, 1.f);
         }
     }
-    if (settings::get_bool(settings::Key::VrHands) && !vr_inventory::hide_models()) {
+    if (settings::get_bool(settings::Key::VrHands) && vr_avatar::hands_visible() && !vr_inventory::hide_models()) {
         for (int h = 0; h < 2; ++h) {
             const HandFrame &f = h ? right_frame : left_frame;
             const float m = g.morph[h];
@@ -580,6 +596,28 @@ void game_frame(::Ctx *c) {
         // Smartwatch scrolling: rest the right index fingertip on the face and slide it toward the fingers (next move) or the elbow
         // (previous move); every 2 cm of slide is one step, with a tick on the right controller.
         w = watch_pose(left_frame, 0);
+        static vr_recenter::Hold recenter;
+        const V rec = w.center - w.up * (w.radius * 2.f);
+        bool on_recenter = false;
+        if (right_frame.valid && left_frame.valid && settings::get_bool(settings::Key::VrWatchRecenter)) {
+            const V d = index_tip(right_frame, right.trigger) - rec;
+            on_recenter = std::fabs(dot(d, w.right)) < .018f && std::fabs(dot(d, w.up)) < .012f && dot(d, w.normal) > -.012f &&
+                          dot(d, w.normal) < .018f && dot(w.normal, norm(vec(head.center) - rec)) > .1f;
+        }
+        if (recenter.update(on_recenter, head.reference_epoch, now)) {
+            vr_camera::recenter();
+            g.ui_placed = false;
+            xr::haptic(1, .25f, .05f);
+            notices::post("vr-recenter", "Standing position and eye height recentered.", 3);
+        }
+        if (settings::get_bool(settings::Key::VrWatchRecenter)) {
+            spatial::MeshWriter writer(g.scene);
+            writer.rounded_box(rec, w.right, w.up, .036f, .023f, .003f, .006f, on_recenter ? V{.04f, .4f, .25f} : V{.02f, .06f, .08f});
+            vr_widgets::text(g.scene, rec - w.right * .011f + w.up * .004f + w.normal * .003f, w.right, w.up, .0013f, "REC");
+            const float progress = std::clamp(recenter.progress(now), 0.f, 1.f);
+            if (progress > 0)
+                writer.quad(rec - w.up * .008f + w.normal * .003f, w.right, w.up, .030f * progress, .002f, {.2f, 1, .5f});
+        }
         bool on_face = false;
         float x = 0;
         if (right_frame.valid) {
@@ -590,7 +628,8 @@ void game_frame(::Ctx *c) {
             on_face = depth > -.015f && depth < .025f && x * x + y * y < (w.radius * 1.7f) * (w.radius * 1.7f) &&
                       dot(w.normal, norm(vec(head.center) - w.center)) > .1f;
         }
-        if (tilling && (g.tool_on[0] || g.tool_on[1])) on_face=false;
+        if (on_recenter || (tilling && (g.tool_on[0] || g.tool_on[1])))
+            on_face = false;
         if (on_face && !g.touching) {
             g.touching = true;
             g.swipe_x = x;
@@ -741,6 +780,9 @@ void game_frame(::Ctx *c) {
     vr_photo::merge_input(buttons,capture);
     vr_handset::merge_input(buttons,capture);
     vr_feeding::merge_input(buttons, capture);
+    vr_placement::merge_input(buttons, capture);
+    vr_watering::merge_input(buttons, capture);
+    vr_dialogue::merge_input(buttons, capture);
     buttons |= vr_breath::buttons() | vr_headbutt::buttons();
     const bool tiller = g.tiller.update(now,head,left,right,tilling && !g.touching && !hand_captured(0) && !hand_captured(1) &&
         g.tool_on[0] && g.tool_on[1] && g.morph[0]>.75f && g.morph[1]>.75f && settings::get_bool(settings::Key::VrWhipCast));

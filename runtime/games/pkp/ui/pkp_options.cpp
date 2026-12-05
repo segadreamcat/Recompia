@@ -93,10 +93,10 @@ struct Tab {
 
 // Ask after startup, when the game's configuration is installed.
 class VrTab final : public TabModel {
-    StaticTab extras_{kVrRows}, controls_{kVrMoreRows};
+    StaticTab extras_{kVrRows}, controls_{kVrMoreRows}, interactions_{kVrInteractionRows};
     int page_ = 0;
-    StaticTab& page() { return page_ ? controls_ : extras_; }
-    const StaticTab& page() const { return page_ ? controls_ : extras_; }
+    StaticTab& page() { return page_ == 2 ? interactions_ : (page_ ? controls_ : extras_); }
+    const StaticTab& page() const { return page_ == 2 ? interactions_ : (page_ ? controls_ : extras_); }
     void keep() {
         for (int i = 0; i < page().count(); ++i)
             page().cur[i] = cur[i + 1];
@@ -111,36 +111,40 @@ class VrTab final : public TabModel {
 
   public:
     int count() const override { return xr::wanted() ? page().count() + 1 : 0; }
-    Shape shape(int i) const override { return i ? page().shape(i - 1) : Shape{2, 0, 1, Use::Rows}; }
+    Shape shape(int i) const override { return i ? page().shape(i - 1) : Shape{3, 0, 2, Use::Rows}; }
     const char* label(int i) const override { return i ? page().label(i - 1) : "VR Settings Page"; }
     const char* desc(int i) const override {
-        return i ? page().desc(i - 1) : "VR Extras or VR Controls. Changes on both pages are saved together.";
+        return i ? page().desc(i - 1) : "VR Extras, VR Controls or VR Interactions. Changes on all pages are saved together.";
     }
     bool restart(int i) const override { return i && page().restart(i - 1); }
     const char* value_text(int i, int p, char* out, size_t n) const override {
-        return i ? page().value_text(i - 1, p, out, n) : (p ? "VR Controls" : "VR Extras");
+        return i ? page().value_text(i - 1, p, out, n) : (p == 2 ? "VR Interactions" : (p ? "VR Controls" : "VR Extras"));
     }
     int def(int i) const override { return i ? page().def(i - 1) : 0; }
     CaptureClient* capture(int i) const override { return i ? page().capture(i - 1) : nullptr; }
     void open() override {
         extras_.open();
         controls_.open();
+        interactions_.open();
         show();
     }
     void commit(Apply& a) override {
         keep();
         extras_.commit(a);
         controls_.commit(a);
+        interactions_.commit(a);
     }
     void accept() override {
         keep();
         extras_.accept();
         controls_.accept();
+        interactions_.accept();
         show();
     }
     void revert() override {
         extras_.revert();
         controls_.revert();
+        interactions_.revert();
         show();
     }
     void preview(int i, int p) override {
@@ -152,11 +156,13 @@ class VrTab final : public TabModel {
     void pick(int i, int p) override {
         if (!i) {
             keep();
-            page_ = std::clamp(p, 0, 1);
+            page_ = std::clamp(p, 0, 2);
             show();
         }
     }
-    bool hidden_changes() const override { return (page_ ? extras_ : controls_).changed(); }
+    bool hidden_changes() const override {
+        return (page_ != 0 && extras_.changed()) || (page_ != 1 && controls_.changed()) || (page_ != 2 && interactions_.changed());
+    }
 };
 VrTab g_camera;
 StaticTab g_sound{kSoundRows, &refresh_audio_devices}, g_display{kDisplayRows}, g_performance{kPerformanceRows}, g_graphics{kGraphicsRows},

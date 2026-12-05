@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- VR: pass, toss and catch equipped food with tracked hands; show remaining native stack counts and refill the held fruit after eating or gifting.
+- VR: enlarge held food by 70%, keep fruit upright and lay carrots along the palm.
+- VR: place seeds by touching soil and aim Water Gun with either controller; native actions retain inventory and terrain rules.
+- VR: aim building from the held-item controller, show a see-through block outline, rotate with wrist rolls and trigger native placement.
+- VR: pin native conversations at reading distance with enlarged touchable response buttons.
+- VR: tick the controller when a physical tool acquires a stable solid target and hold the watch REC button to recenter position and height.
+- VR: suppress human hand models while the native player is hidden or transformed; add the Interactions settings page to the Pokédex and native VR settings. Update: runtime only; existing shaders are retained.
+
 - VR: restore backpack storage-page switching with a free-hand grip away from the bag while preserving case, item and camera grabs. Update: runtime only; existing shaders are retained.
 
 - VR: pad the watch-wheel cutout in the floating HUD so its antialiased white rim does not remain in the world as a sliver. Update: runtime only; existing shaders are retained.

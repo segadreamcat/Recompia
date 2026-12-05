@@ -14,7 +14,7 @@ namespace {
 struct Touch {
     bool pending = false;
     float x = 0, y = 0;
-    uint64_t target = 0, deadline = 0, next = 0, until = 0, pulse = 0;
+    uint64_t expected = 0, target = 0, deadline = 0, next = 0, until = 0, pulse = 0;
     uint32_t layout = 0, sub = 0;
     int steps = 0, confirmations = 0;
 };
@@ -23,14 +23,36 @@ struct State {
     std::atomic<bool> enabled{false}, home{false};
     std::atomic<uint64_t> pad_buttons{0}, pad_until{0};
     Touch touch;
+    bool phone = false, dialogue = false;
+    std::vector<Target> targets;
 } g;
 } // namespace
 bool phone_home() { return g.home.load(std::memory_order_relaxed); }
 void set_active(bool active) {
-    g.enabled.store(active);
-    key_guide::enable_taps(active);
+    std::lock_guard lock(g.mutex);
+    g.phone = active;
+    g.enabled.store(g.phone || g.dialogue);
+    key_guide::enable_taps(g.phone || g.dialogue);
     if (!active)
         g.home.store(false);
+}
+void set_dialogue_active(bool active) {
+    std::lock_guard lock(g.mutex);
+    g.dialogue = active;
+    g.enabled.store(g.phone || g.dialogue);
+    key_guide::enable_taps(g.phone || g.dialogue);
+    if (!active && !g.phone) {
+        g.touch = {};
+        g.targets.clear();
+        g.pad_until.store(0);
+        g.pad_buttons.store(0);
+    }
+}
+size_t targets(Target* out, size_t capacity) {
+    std::lock_guard lock(g.mutex);
+    const auto n = std::min(capacity, g.targets.size());
+    std::copy_n(g.targets.data(), n, out);
+    return n;
 }
 void cancel() {
     std::lock_guard lock(g.mutex);
@@ -38,7 +60,7 @@ void cancel() {
     g.pad_until.store(0);
     g.pad_buttons.store(0);
 }
-bool request(float x, float y) {
+bool request(float x, float y, uint64_t expected) {
     if (!std::isfinite(x) || !std::isfinite(y) || x < 0 || x > 1920 || y < 0 || y > 1080)
         return false;
     std::lock_guard lock(g.mutex);
@@ -46,12 +68,13 @@ bool request(float x, float y) {
         return false;
     g.touch = {};
     g.touch.pending = true;
+    g.touch.expected = expected;
     g.touch.x = x;
     g.touch.y = y;
     return true;
 }
 namespace {
-bool select_target(float x, float y) {
+bool select_target(float x, float y, uint64_t expected) {
     const auto& s = menu_detail::st();
     // Test the smallest drawn pane before dispatching. Guide roots may cover the whole canvas.
     const menu_detail::Pane *guide=nullptr;
@@ -59,7 +82,7 @@ bool select_target(float x, float y) {
         if(!p.contains(x,y)||p.area()<=0||p.area()>1920.f*1080*.2f||p.lay<0||static_cast<size_t>(p.lay)>=s.layouts.size())continue;
         if(key_guide::tappable(s.layouts[p.lay].ptr)&&(!guide||p.area()<guide->area()))guide=&p;
     }
-    if(guide) {
+    if (guide && !expected) {
         uint64_t buttons=0;
         if(key_guide::tap(s.layouts[guide->lay].ptr,&buttons)) {
             g.touch={};g.touch.pulse=buttons;g.touch.until=qpc::now_ns()+120000000ull;
@@ -83,7 +106,7 @@ bool select_target(float x, float y) {
             (p.area() == target->area() && std::hypot(p.cx() - x, p.cy() - y) < std::hypot(target->cx() - x, target->cy() - y)))
             target = &p;
     }
-    if (!target)
+    if (!target || (expected && target->ptr != expected))
         return false;
     g.touch = {};
     g.touch.target = target->ptr;
@@ -165,10 +188,37 @@ void frame() {
             break;
         }
     g.home.store(is_home, std::memory_order_relaxed);
+    g.targets.clear();
+    if (g.dialogue && s.focused >= 0 && static_cast<size_t>(s.focused) < s.panes.size()) {
+        const auto& focus = s.panes[s.focused];
+        std::vector<const menu_detail::Pane*> candidates;
+        for (const auto& p : s.panes) {
+            if (p.item && p.lay == focus.lay && p.area() >= 64 && p.area() <= 1920.f * 1080 * .25f &&
+                std::strncmp(p.name, "Null_chara_table_", 17))
+                candidates.push_back(&p);
+            if (candidates.size() > 32)
+                break;
+        }
+        if (candidates.size() <= 32)
+            for (const auto* p : candidates) {
+                bool duplicate = false;
+                for (const auto* q : candidates)
+                    if (q != p && q->area() < p->area() && p->contains(q->cx(), q->cy())) {
+                        duplicate = true;
+                        break;
+                    }
+                if (!duplicate)
+                    g.targets.push_back({p->x0, p->y0, p->x1, p->y1, p->ptr});
+            }
+        std::sort(g.targets.begin(), g.targets.end(), [](const Target& a, const Target& b) { return a.y0 < b.y0; });
+        if (g.targets.size() > 6)
+            g.targets.clear();
+    }
     if (g.touch.pending) {
         const float x = g.touch.x, y = g.touch.y;
+        const auto expected = g.touch.expected;
         g.touch = {};
-        select_target(x, y);
+        select_target(x, y, expected);
     }
     const uint64_t buttons = advance();
     g.pad_buttons.store(buttons, std::memory_order_relaxed);
