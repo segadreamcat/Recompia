@@ -9,7 +9,7 @@ struct Panel {
     int hand = 0;
     float bag_center[3] = {}, open = 0;
     float center[3] = {}, right[3] = {}, up[3] = {0, 1, 0};
-    float width = .90f, height = .50625f;
+    float width = 1.08f, height = .6075f;
     bool pointing = false, hovered = false;
     float pointer_from[3] = {}, pointer_to[3] = {};
     float hover[4] = {}; // normalized native canvas rectangle
