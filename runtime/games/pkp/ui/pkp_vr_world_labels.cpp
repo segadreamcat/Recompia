@@ -58,6 +58,9 @@ Regions snapshot() {
                     y1 = std::clamp(.5f + (l.y1 / 1080.f - .5f) * .5625f * scale, 0.f, 1.f);
         if (x1 <= x0 || y1 <= y0)
             continue;
+        auto& anchor = regions.anchors[regions.count];
+        anchor[0] = (l.x0 + l.x1) * .5f / 1920.f;
+        anchor[1] = .5f + (l.y1 / 1080.f - .5f) * .5625f;
         auto* r = regions.rects[regions.count++].data();
         r[0] = x0;
         r[1] = y0;
@@ -74,20 +77,26 @@ void draw(xr::SpatialScene& scene, const xr::EyeView& head, const Regions& regio
     const float* source = scene.picture_rect + 4;
     if (source[2] <= 0 || source[3] <= 0)
         return;
-    const auto right = rotate(head.quat, {1, 0, 0}), up = rotate(head.quat, {0, 1, 0});
+    const auto source_view = xr::game_present();
+    if (!source_view.world || !source_view.fov_ok || !source_view.view.valid ||
+        source_view.view.reference_epoch != head.reference_epoch)
+        return;
+    const auto& view = source_view.view;
+    const auto right = rotate(view.quat, {1, 0, 0}), up = rotate(view.quat, {0, 1, 0});
     constexpr float distance = 3.f, reduction = .5f;
-    const float horizontal = head.tan_right - head.tan_left, vertical = head.tan_up - head.tan_down;
-    if (horizontal <= 0 || vertical <= 0)
+    const float horizontal = source_view.fov[1] - source_view.fov[0], vertical = source_view.fov[2] - source_view.fov[3];
+    if (!std::isfinite(horizontal) || !std::isfinite(vertical) || horizontal <= 0 || vertical <= 0)
         return;
     for (uint32_t i = 0; i < regions.count; ++i) {
         const auto& r = regions.rects[i];
         const float width = distance * horizontal * r[2] * reduction, height = distance * vertical * r[3] * reduction;
-        // Keep the tail's projected point, reducing the bubble upward around it.
-        // Inset the centre enough that the reduced bubble fits in the eye view.
-        const float u = std::clamp(r[0] + r[2] * .5f, .08f + r[2] * reduction * .5f, .92f - r[2] * reduction * .5f);
-        const float v = std::clamp(r[1] + r[3], .12f, .88f);
-        const Vec3 local{distance * (head.tan_left + horizontal * u), distance * (head.tan_up - vertical * v) + height * .5f, -distance};
-        const auto center = vec(head.center) + rotate(head.quat, local);
+        // HUD insetting changes where the pixels are sampled, not the speaker's
+        // projected position. Match the source camera's lens and pose as well.
+        const float u = regions.anchors[i][0], v = regions.anchors[i][1];
+        if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+        const Vec3 local{distance * (source_view.fov[0] + horizontal * u),
+                         distance * (source_view.fov[2] - vertical * v) + height * .5f, -distance};
+        const auto center = vec(view.pos) + rotate(view.quat, local);
         const auto a = center - right * (width * .5f) + up * (height * .5f), b = a - up * height, c = b + right * width,
                    d = a + right * width;
         const float u0 = (r[0] - source[0]) / source[2], v0 = (r[1] - source[1]) / source[3], u1 = u0 + r[2] / source[2],

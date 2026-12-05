@@ -6,6 +6,7 @@ namespace nxrt::games::pkp::vr_world_labels {
 struct Regions {
     uint32_t count = 0;
     std::array<std::array<float, 4>, 8> rects{};
+    std::array<std::array<float, 2>, 8> anchors{}; // source projection, before the HUD inset
 };
 void install();
 Regions snapshot();
