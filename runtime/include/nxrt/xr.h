@@ -41,6 +41,7 @@ EyeView eye_view();
 EyeView hand_aim();
 struct HandView { EyeView aim, grip; float trigger = 0, squeeze = 0; };
 // Latest controller tracking in LOCAL metres. Grip poses orient held objects; aim poses orient pointing rays.
+// Head/hand frame identifies a tracking snapshot; eye_view() assigns rendered stereo-pair IDs separately.
 HandView hand_view(int hand);
 EyeView head_view();
 // Short controller feedback, queued to the headset thread; amplitude 0..1 and duration at most 250 ms.
@@ -57,6 +58,10 @@ struct SpatialScene {
     // [4..7] for picture 2. Picture 2 shows only the pixels the game's 2D changed over the region's background (ui_layer region 1), so an
     // empty HUD box draws nothing. Vertex UVs are 0..1 within the picture.
     float picture_rect[8] = {};
+    // Native world-attached labels that stay in the eye image instead of being lifted with the HUD.
+    static constexpr uint32_t kMaxPreservedRegions = 8;
+    uint32_t preserved_count = 0;
+    float preserved[kMaxPreservedRegions][4] = {};
 };
 // Reference-space geometry, latched once per stereo pair. Empty clears it; source texture extraction stays on the GPU.
 void set_spatial_scene(const SpatialScene& scene);

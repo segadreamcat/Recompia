@@ -2,11 +2,13 @@
 // Application-owned tracked geometry and live picture patches, independent of
 // the game's renderer and assets.
 #include "xr/xr_spatial.h"
-#include "nxrt/qpc.h"
-#include "nxrt/ui_layer.h"
 #include "extras/vk_make.h"
 #include "nxrt/gfx.h"
 #include "nxrt/log.h"
+#include "nxrt/qpc.h"
+#include "nxrt/rect_region.h"
+#include "nxrt/ui_layer.h"
+#include "xr/xr_spatial_projection.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -68,6 +70,9 @@ bool init(gfx::Device &device, VkFormat format) {
     VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pl.setLayoutCount = 1;
     pl.pSetLayouts = &g.set_layout;
+    const VkPushConstantRange projection{VK_SHADER_STAGE_VERTEX_BIT, 0, 64};
+    pl.pushConstantRangeCount = 1;
+    pl.pPushConstantRanges = &projection;
     if (vkCreatePipelineLayout(d, &pl, nullptr, &g.layout) != VK_SUCCESS)
         return false;
     vk_gauge_pipeline_layouts().add(1);
@@ -142,11 +147,7 @@ bool init(gfx::Device &device, VkFormat format) {
     NXLOG_I("vr", "tracked geometry renderer ready, %u vertices per pair", SpatialScene::kMaxVertices);
     return true;
 }
-std::array<float, 3> local(const float q[4], const float p[3]) {
-    const float x = -q[0], y = -q[1], z = -q[2], w = q[3];
-    const float tx = 2 * (y * p[2] - z * p[1]), ty = 2 * (z * p[0] - x * p[2]), tz = 2 * (x * p[1] - y * p[0]);
-    return {p[0] + w * tx + y * tz - z * ty, p[1] + w * ty + z * tx - x * tz, p[2] + w * tz + x * ty - y * tx};
-}
+
 } // namespace
 void set_spatial_scene(const SpatialScene &scene) {
     std::lock_guard<std::mutex> lock(g.mutex);
@@ -154,6 +155,9 @@ void set_spatial_scene(const SpatialScene &scene) {
     g.pending.count = std::min(scene.count, SpatialScene::kMaxVertices) / 3 * 3;
     std::copy_n(scene.vertices, g.pending.count, g.pending.vertices);
     std::copy_n(scene.picture_rect, 8, g.pending.picture_rect);
+    g.pending.preserved_count = std::min(scene.preserved_count, SpatialScene::kMaxPreservedRegions);
+    for (uint32_t i = 0; i < g.pending.preserved_count; ++i)
+        std::copy_n(scene.preserved[i], 4, g.pending.preserved[i]);
 }
 namespace detail {
 constexpr int32_t kPicture = 1536;   // side of one band of the live picture image (the whole 2D layer stays readable)
@@ -167,6 +171,9 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
         pair.count=g.pending.count;
         std::copy_n(g.pending.vertices,pair.count,pair.vertices);
         std::copy_n(g.pending.picture_rect,8,pair.picture_rect);
+        pair.preserved_count = g.pending.preserved_count;
+        for (uint32_t i = 0; i < pair.preserved_count; ++i)
+            std::copy_n(g.pending.preserved[i], 4, pair.preserved[i]);
     }
     const SpatialScene &scene = g.pairs[slot];
     if (!scene.count || !init(device, target.format))
@@ -265,34 +272,39 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
         barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
         VkImageBlit bl{};bl.srcSubresource=bl.dstSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
         const int w=static_cast<int>(e.extent.width),h=static_cast<int>(e.extent.height);
-        bl.srcOffsets[0]={0,flip_y?h:0,0};bl.srcOffsets[1]={w,flip_y?0:h,1};
-        bl.dstOffsets[0]={e.offset.x,e.offset.y,0};bl.dstOffsets[1]={e.offset.x+w,e.offset.y+h,1};
-        vkCmdBlitImage(cb,background[r],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&bl,VK_FILTER_NEAREST);
+        RectPieces<> pieces({float(e.offset.x), float(e.offset.y), float(e.offset.x + w), float(e.offset.y + h)});
+        for (uint32_t i = 0; i < scene.preserved_count; ++i) {
+            const auto* p = scene.preserved[i];
+            pieces.subtract({std::floor(p[0] * target.w), std::floor(p[1] * target.h), std::ceil((p[0] + p[2]) * target.w),
+                             std::ceil((p[1] + p[3]) * target.h)});
+        }
+        for (size_t i = 0; i < pieces.count; ++i) {
+            const auto p = pieces.values[i];
+            const int x0 = int(p.x0), y0 = int(p.y0), x1 = int(p.x1), y1 = int(p.y1), sy0 = y0 - e.offset.y, sy1 = y1 - e.offset.y;
+            bl.srcOffsets[0] = {x0 - e.offset.x, flip_y ? h - sy0 : sy0, 0};
+            bl.srcOffsets[1] = {x1 - e.offset.x, flip_y ? h - sy1 : sy1, 1};
+            bl.dstOffsets[0] = {x0, y0, 0};
+            bl.dstOffsets[1] = {x1, y1, 1};
+            vkCmdBlitImage(cb, background[r], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                           &bl, VK_FILTER_NEAREST);
+        }
         barrier(cb,target.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
     }
     // Opaque triangles use the pass's depth buffer. Stream directly into the persistent upload buffer.
     auto *vertices = static_cast<Vertex *>(out.vertices.mapped);
     uint32_t count = 0;
-    const float *f = tag.fov_ok ? tag.fov : nullptr;
-    const float left = f ? f[0] : tag.view.tan_left, right = f ? f[1] : tag.view.tan_right, up = f ? f[2] : tag.view.tan_up,
-                down = f ? f[3] : tag.view.tan_down;
     for (uint32_t i = 0; i + 2 < scene.count; i += 3) {
         Vertex tri[3]{};
         bool valid = true;
         for (int k = 0; k < 3; ++k) {
             const auto &v = scene.vertices[i + k];
-            float p[3] = {v.pos[0] - tag.view.pos[0], v.pos[1] - tag.view.pos[1], v.pos[2] - tag.view.pos[2]};
-            const auto a = local(tag.view.quat, p);
-            const float z = -a[2];
-            if (!std::isfinite(z) || z < .025f) {
+            if (!std::isfinite(v.pos[0]) || !std::isfinite(v.pos[1]) || !std::isfinite(v.pos[2])) {
                 valid = false;
                 break;
             }
-            auto &t = tri[k];
-            t.clip[0] = (2 * a[0] - (right + left) * z) / (right - left);
-            t.clip[1] = (-2 * a[1] + (up + down) * z) / (up - down);
-            t.clip[2] = z - .02f;
-            t.clip[3] = z;
+            auto& t = tri[k];
+            std::copy_n(v.pos, 3, t.clip);
+            t.clip[3] = 1.f;
             std::copy_n(v.color, 4, t.color);
             t.uv[0] = v.uv[0];
             t.uv[1] = v.picture > 1.5f ? (1 + v.uv[1]) / 3 : v.picture > .5f ? v.uv[1] / 3 : v.uv[1];   // the picture's band
@@ -332,6 +344,8 @@ void spatial_render(gfx::Device &device, VkCommandBuffer cb, int slot, int eye, 
     ri.pColorAttachments = &att;
     vkCmdBeginRendering(cb, &ri);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g.pipeline);
+    const auto projection = detail::spatial_projection(tag);
+    vkCmdPushConstants(cb, g.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(projection), projection.data());
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g.layout, 0, 1, &g.sets[index], 0, nullptr);
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cb, 0, 1, &out.vertices.buffer, &offset);

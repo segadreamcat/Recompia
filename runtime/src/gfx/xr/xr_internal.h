@@ -146,7 +146,7 @@ struct State {
 
     std::mutex gm;
     EyeView tracking[2], hands[2], grips[2], cur_views[2], cur_hands[2];
-    uint64_t reference_epoch = 0, panel_epoch = 0;
+    uint64_t reference_epoch = 0, panel_epoch = 0, tracking_id = 0;
     XrTime recenter_time = 0;
     struct CameraTag { Tag tag; float view[16] = {}, vp[16] = {}; };
     static constexpr int kCameraHistory = 128;

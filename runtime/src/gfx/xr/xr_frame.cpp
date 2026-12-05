@@ -92,13 +92,16 @@ void locate_tracking(XrTime time) {
     }
     std::lock_guard<std::mutex> lk(st.gm);
     if (st.recenter_time && time >= st.recenter_time) { ++st.reference_epoch; st.recenter_time = 0; }
+    const auto sample = ++st.tracking_id;
     for (int e = 0; e < 2; ++e) {
         st.tracking[e] = to_eye(views[e], e);
+        st.tracking[e].frame = sample;
         st.tracking[e].reference_epoch = st.reference_epoch;
         st.tracking[e].center[0] = (views[0].pose.position.x + views[1].pose.position.x) * 0.5f;
         st.tracking[e].center[1] = (views[0].pose.position.y + views[1].pose.position.y) * 0.5f;
         st.tracking[e].center[2] = (views[0].pose.position.z + views[1].pose.position.z) * 0.5f;
         st.hands[e] = hands[e]; st.grips[e] = grips[e];
+        st.hands[e].frame = st.grips[e].frame = sample;
         st.hands[e].reference_epoch = st.grips[e].reference_epoch = st.reference_epoch;
     }
 }

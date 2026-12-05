@@ -180,7 +180,7 @@ void transport_frame() {
     const int count = world ? 2 : 1;
     const Tag tags[2] = {stage.tags[0], stage.tags[1]};
     const uint32_t width = stage.image[0].w, height = stage.image[0].h;
-    std::lock_guard<std::mutex> queue_lock(*st.vk_queue_mutex);
+    std::unique_lock<std::mutex> queue_lock(*st.vk_queue_mutex);
     if (!ensure_command(stage)) { give_up("headset command allocation failed"); return; }
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if (vkBeginCommandBuffer(stage.command, &begin) != VK_SUCCESS) { give_up("headset command begin failed"); return; }
@@ -192,7 +192,15 @@ void transport_frame() {
         XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
         if (!ok(st.f.AcquireSwapchainImage(swap.sc, &ai, &index), "xrAcquireSwapchainImage")) { give_up("headset image acquire failed"); return; }
         XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
-        if (!ok(st.f.WaitSwapchainImage(swap.sc, &wi), "xrWaitSwapchainImage")) { give_up("headset image wait failed"); return; }
+        // XR_KHR_vulkan_enable forbids queue access during this wait. Let the
+        // game submit work while the compositor owns the acquired image.
+        queue_lock.unlock();
+        const auto waited = st.f.WaitSwapchainImage(swap.sc, &wi);
+        queue_lock.lock();
+        if (!ok(waited, "xrWaitSwapchainImage")) {
+            give_up("headset image wait failed");
+            return;
+        }
         const VkImage dest = swap.images[index].image;
         // The destination is completely overwritten, including on the first use of each runtime image.
         barrier(stage.command, dest, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
