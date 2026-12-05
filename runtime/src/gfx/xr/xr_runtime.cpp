@@ -255,14 +255,17 @@ void vk_device_extensions(std::vector<const char*>& exts) {
     }
 }
 
-void vk_device_created(VkInstance instance, VkPhysicalDevice physical, VkDevice device, uint32_t queue_family, uint32_t queue_index, std::mutex* queue_mutex) {
+void vk_device_created(VkInstance instance, VkPhysicalDevice physical, VkDevice device, uint32_t queue_family, uint32_t queue_index,
+                       std::mutex* queue_mutex, std::mutex* secondary_queue_mutex) {
     State& st = s();
     if (st.failed || !st.instance) return;
     st.vk_instance = instance;
     st.vk_physical = physical;
     st.vk_device = device;
     st.game_queue_mutex = queue_mutex;
-    st.vk_queue_mutex = queue_index ? &st.xr_queue_mutex : queue_mutex;
+    // The device owns both gates so its idle waits exclude compositor submits.
+    // Independent queues retain independent host locks during ordinary frames.
+    st.vk_queue_mutex = queue_index ? secondary_queue_mutex : queue_mutex;
     st.queue_family = queue_family;
     vkGetDeviceQueue(device, queue_family, 0, &st.game_queue);
     vkGetDeviceQueue(device, queue_family, queue_index, &st.xr_queue);
@@ -307,7 +310,6 @@ void vk_device_created(VkInstance instance, VkPhysicalDevice physical, VkDevice 
     st.pump = std::thread(&frame_loop);
     NXLOG_I(kTag, "session created (queue family %u), eye format %lld; put the headset on", queue_family, static_cast<long long>(st.sc_format));
 }
-
 
 void vk_shutdown(VkDevice device) {
     State& st = s();

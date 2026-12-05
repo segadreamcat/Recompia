@@ -253,6 +253,7 @@ private:
     uint32_t queue_family_ = 0;
     uint32_t timestamp_valid_bits_ = 0;
     std::mutex queue_mutex_;
+    std::mutex secondary_queue_mutex_; // device-wide waits exclude both queues
     VmaAllocator vma_ = nullptr;
     VkPhysicalDeviceProperties props_ = {};
     DeviceFeatures features_;

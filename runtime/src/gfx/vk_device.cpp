@@ -866,7 +866,8 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     if (r != VK_SUCCESS) return fail("vkCreateDevice failed (" + std::to_string(r) + ")");
     volkLoadDevice(device_);
     vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
-    xr::vk_device_created(instance_, physical_, device_, queue_family_, xr_queues - 1, &queue_mutex_);   // PokopiaVR: the OpenXR session on this queue
+    xr::vk_device_created(instance_, physical_, device_, queue_family_, xr_queues - 1, &queue_mutex_,
+                          &secondary_queue_mutex_); // PokopiaVR: the OpenXR session on this queue
 
     uint32_t nq = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(physical_, &nq, nullptr);
@@ -1382,7 +1383,7 @@ bool Device::submit_once(const std::function<void(VkCommandBuffer)>& fn) {
 
 void Device::wait_idle() {
     if (device_lost()) return;
-    std::lock_guard<std::mutex> ql(queue_mutex_);
+    std::scoped_lock ql(queue_mutex_, secondary_queue_mutex_);
     const VkResult result = vkDeviceWaitIdle(device_);
     note_result(result, "vkDeviceWaitIdle");
 }

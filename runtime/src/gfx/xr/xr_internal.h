@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // OpenXR implementation state. Tracking and game-camera snapshots use gm; published images and session transitions use fm.
 #pragma once
-#include "xr/xr_vk.h"
+#include "extras/fsr1_spatial.h"
 #include "xr/xr_frame_pacer.h"
+#include "xr/xr_vk.h"
 #include <atomic>
 #include <memory>
-#include "extras/fsr1_spatial.h"
 #include <mutex>
 #include <string>
 #include <thread>
@@ -68,7 +68,6 @@ enum ActBool { kA, kB, kX, kY, kMenu, kLClick, kRClick, kBoolCount };
 enum ActFloat { kLTrig, kRTrig, kLGrip, kRGrip, kFloatCount };
 enum ActVec { kLStick, kRStick, kVecCount };
 
-
 struct Swap {
     XrSwapchain sc = XR_NULL_HANDLE;
     std::vector<XrSwapchainImageVulkanKHR> images;
@@ -107,7 +106,6 @@ struct State {
     VkDevice vk_device = VK_NULL_HANDLE;
     std::mutex* vk_queue_mutex = nullptr;
     std::mutex* game_queue_mutex = nullptr;
-    std::mutex xr_queue_mutex;
     VkQueue game_queue = VK_NULL_HANDLE, xr_queue = VK_NULL_HANDLE;
     uint32_t queue_family = 0;
     VkSemaphore ready = VK_NULL_HANDLE, consumed = VK_NULL_HANDLE;
@@ -148,7 +146,10 @@ struct State {
     EyeView tracking[2], hands[2], grips[2], cur_views[2], cur_hands[2];
     uint64_t reference_epoch = 0, panel_epoch = 0, tracking_id = 0;
     XrTime recenter_time = 0;
-    struct CameraTag { Tag tag; float view[16] = {}, vp[16] = {}; };
+    struct CameraTag {
+        Tag tag;
+        float view[16] = {}, vp[16] = {};
+    };
     static constexpr int kCameraHistory = 128;
     CameraTag cameras[kCameraHistory];
     uint64_t camera_sequence = 0;
@@ -171,7 +172,6 @@ struct State {
     uint64_t published_ns = 0, panel_ns = 0;
     Tag published_tags[2];
     uint64_t pairs_published = 0, frames_ended = 0;
-
 };
 State& s();
 bool ok(XrResult r, const char* what);

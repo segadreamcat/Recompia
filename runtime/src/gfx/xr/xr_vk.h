@@ -21,7 +21,8 @@ VkPhysicalDevice vk_wanted_physical(VkInstance instance);
 // Before vkCreateDevice: the device extensions the runtime asks for (only names the device offers are added by the caller's check).
 void vk_device_extensions(std::vector<const char*>& exts);
 // After vkCreateDevice: creates the session on this device and queue.
-void vk_device_created(VkInstance instance, VkPhysicalDevice physical, VkDevice device, uint32_t queue_family, uint32_t queue_index, std::mutex* queue_mutex);
+void vk_device_created(VkInstance instance, VkPhysicalDevice physical, VkDevice device, uint32_t queue_family, uint32_t queue_index,
+                       std::mutex* queue_mutex, std::mutex* secondary_queue_mutex);
 
 // Before Vulkan device destruction: stop the frame pump and destroy OpenXR graphics resources.
 void vk_shutdown(VkDevice device);
