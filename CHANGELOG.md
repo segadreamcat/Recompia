@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: release visible falling seeds on planting input, retain the drop through native input locks and stack changes, and use the native forward plot when the hand ray misses. Update: runtime only; existing shaders are retained.
+
 - VR: keep overhead chatter anchored to its source-camera projection independently of HUD insetting and the headset lens. Update: runtime only; existing shaders are retained.
 
 - VR: enlarge backpack slots and add controller pointing, trigger selection and palm grips with a target outline; retain native item menus and page controls. Update: runtime only; existing shaders are retained.

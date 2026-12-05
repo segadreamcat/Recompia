@@ -79,6 +79,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <mutex>
 
 #include "nxrt/hooks.h"
 #include "nxrt/log.h"
@@ -151,6 +152,9 @@ struct State {
     uint64_t logged_reach = 0;
     int extra = 0;     // [pkp] camera_aim_reach
     int reach = kReach;
+    std::mutex placement_mutex;
+    uint64_t placement_time = 0;
+    float placement[3] = {};
 };
 State g;
 
@@ -384,6 +388,14 @@ int hook_query_base(::Ctx* c, uint64_t, void*) {
     const bool held_placing = placing && qpc::now_ns() < g.item_until;
     const int ny = move && held_placing ? r.by : (move && past_bands(r.y - feet, false) ? r.y : oy);
     if (aim_debug::on()) aim_debug::query_start(ox, oy, oz, move ? nx : ox, ny, move ? nz : oz);
+    if (placing && vr_camera::first_person_active() &&
+        ch == guest::deref(guest::deref(g.base + kPlayerManager) + kManagerPlayer)) {
+        std::lock_guard lock(g.placement_mutex);
+        g.placement[0] = (move ? nx : ox) * 100.f - 102350.f;
+        g.placement[1] = ny * 100.f + 50.f;
+        g.placement[2] = (move ? nz : oz) * 100.f - 102350.f;
+        g.placement_time = qpc::now_ns();
+    }
     if (!move) return 0;
     if (ny != oy) wr<int16_t>(fp - 0xb6, static_cast<int16_t>(ny));
     wr<int16_t>(fp - 0xb8, static_cast<int16_t>(nx));
@@ -559,6 +571,14 @@ void aim::held_ray(uint64_t now, const float eye[3], const float direction[3]) {
     std::copy(eye, eye + 3, g.item_view.eye);
     std::copy(direction, direction + 3, g.item_view.dir);
     g.item_until = now + 150000000ull;
+}
+bool aim::placement_target(float target[3]) {
+    const auto now = qpc::now_ns();
+    std::lock_guard lock(g.placement_mutex);
+    if (!g.placement_time || now < g.placement_time || now - g.placement_time > 300000000ull)
+        return false;
+    std::copy_n(g.placement, 3, target);
+    return true;
 }
 bool aim::vr_place_target(float target[3], const float eye[3], const float direction[3]) {
     if (!g.base || !settings::get_bool(settings::Key::CameraAim))

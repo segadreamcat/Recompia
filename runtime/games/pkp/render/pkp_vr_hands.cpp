@@ -523,6 +523,9 @@ void game_frame(::Ctx *c) {
         } else {
             g.ui_placed = false;
         }
+        if (vr_camera::first_person_active() && !vr_handset::active() && !vr_photo::active() &&
+            !vr_inventory::busy() && !vr_avatar::swimming())
+            vr_placement::draw_drop(g.scene);
         xr::set_spatial_scene(g.scene);
         ui_layer::set_background_region(0, {});
         const float *r = g.scene.picture_rect + 4;

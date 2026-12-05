@@ -8,6 +8,7 @@
 #include "input/pkp_vr_action_context.h"
 #include "input/pkp_vr_inventory.h"
 #include "nxrt/input_source.h"
+#include "nxrt/log.h"
 #include "nxrt/notices.h"
 #include "nxrt/qpc.h"
 #include "nxrt/spatial_mesh.h"
@@ -26,6 +27,8 @@ using namespace spatial;
 struct State {
     uint64_t base = 0, until = 0, pulse = 0, cooldown = 0, contact = 0, epoch = 0, refill_at = 0, drop_at = 0;
     float drop_from[3] = {}, drop_to[3] = {};
+    uint64_t drop_epoch = 0, plant_button = 0;
+    float drop_duration = .5f;
     bool plant_was = false, soil_latched = false;
     held_item::Stack stack;
     bool active = false, seed = false, valid = false, trigger[2] = {}, pending = false, consumed = false;
@@ -44,26 +47,34 @@ void reset() {
     // The short ray lease survives native input-lock transitions while the
     // accepted placement consumes its preview; it expires without new tracking.
 }
+bool begin_drop(uint64_t now) {
+    if (!g.valid) return false;
+    const float palm[] = {g.palm.x, g.palm.y, g.palm.z};
+    if (!vr_camera::reference_point(palm, g.epoch, g.drop_from)) return false;
+    std::copy_n(g.world, 3, g.drop_to);
+    g.drop_epoch = g.epoch;
+    g.drop_at = now;
+    const float height = std::max(.08f, (g.drop_from[1] - g.drop_to[1]) / xr::world_scale());
+    g.drop_duration = std::clamp(std::sqrt(2.f * height / 3.5f), .28f, .8f);
+    NXLOG_I("vr", "seed drop: item %u hand %d from %.1f,%.1f,%.1f to %.1f,%.1f,%.1f over %.2f s",
+            g.stack.id, g.hand, g.drop_from[0], g.drop_from[1], g.drop_from[2],
+            g.drop_to[0], g.drop_to[1], g.drop_to[2], g.drop_duration);
+    return true;
+}
 void confirm_plant(uint64_t now) {
     if (!g.seed || g.consumed) return;
     // A physical A press can be accepted by the native action before its
     // controller edge reaches this frame. The authoritative debit still wins.
     if (!g.pending) {
-        if (!g.valid) return;
-        const float palm[] = {g.palm.x, g.palm.y, g.palm.z};
-        if (!vr_camera::reference_point(palm, g.epoch, g.drop_from)) return;
-        std::copy_n(g.world, 3, g.drop_to);
+        begin_drop(now);
         g.pending = true;
     }
     g.consumed = true;
     g.refill_at = now + 450000000ull;
-    g.drop_at = now;
     xr::haptic(g.hand, .18f, .035f);
 }
 void remember_plant(uint64_t now) {
-    const float palm[] = {g.palm.x, g.palm.y, g.palm.z};
-    if (vr_camera::reference_point(palm, g.epoch, g.drop_from))
-        std::copy_n(g.world, 3, g.drop_to);
+    begin_drop(now);
     g.pending = true;
     g.cooldown = now + 1000000000ull;
     g.soil_latched = true;
@@ -71,8 +82,16 @@ void remember_plant(uint64_t now) {
 void game_frame(::Ctx* c) {
     const auto now = qpc::now_ns();
     const auto head = xr::head_view();
+    const bool native_down = g.plant_button && (xr::raw_buttons() & g.plant_button);
+    // Sample the ordinary native button before input-lock/menu gates can reset
+    // the last valid seed preview at the start of its planting animation.
+    if (g.seed && g.stack.count && g.valid && !g.pending && !g.consumed && native_down && !g.plant_was &&
+        head.valid && head.reference_epoch == g.epoch && vr_camera::first_person_active() &&
+        !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() && !vr_avatar::swimming())
+        remember_plant(now);
     if (!xr::running() || !head.valid || (!g.playing && !play_follow_live()) || !vr_camera::first_person_active() || menu_has_selection() || vr_inventory::busy() ||
         vr_handset::busy() || vr_photo::active() || vr_avatar::swimming()) {
+        g.plant_was = native_down;
         reset();
         return;
     }
@@ -90,10 +109,13 @@ void game_frame(::Ctx* c) {
     const bool seed =
         guest::ok(record + layout::kItemUseAction, 2) && guest::rd<uint16_t>(record + layout::kItemUseAction) == layout::kPlantSeedAction;
     const auto plant = vr_action_context::button(layout::kPlantGuideText), place = vr_action_context::button(layout::kPlaceGuideText);
+    if (!seed) g.plant_button = 0;
+    else if (plant) g.plant_button = plant;
     const bool changed = stack.address != g.stack.address || stack.id != g.stack.id || head.reference_epoch != g.epoch;
     if (changed) {
         g.pending = g.consumed = g.soil_latched = false;
-        g.refill_at = g.drop_at = 0;
+        g.refill_at = 0;
+        if (head.reference_epoch != g.epoch) g.drop_at = 0;
         g.plant_was = false;
         g.contact = 0;
         g.roll = 0;
@@ -140,6 +162,10 @@ void game_frame(::Ctx* c) {
     aim::held_ray(now, eye, dir);
     float target[3];
     g.valid = aim::vr_place_target(target, eye, dir);
+    // A can plant the native forward plot while the hand's downward ray is over
+    // the player's own column. Use that preview for the visual drop as well.
+    if (seed && !g.valid && plant)
+        g.valid = aim::placement_target(target);
     const bool trigger = hv.trigger > .65f;
     if (g.valid) {
         if (seed)
@@ -160,12 +186,17 @@ void game_frame(::Ctx* c) {
             g.contact = 0;
         else if (!g.contact)
             g.contact = now;
-        const bool plant_down = plant && (xr::raw_buttons() & plant);
+        const bool plant_down = g.plant_button && (xr::raw_buttons() & g.plant_button);
         const bool deliberate = (plant_down && !g.plant_was) || (trigger && !g.trigger[g.hand]);
-        if (g.valid && plant && !g.pending && !g.consumed && idle && now >= g.cooldown &&
+        // A may already have started the native action before this frame.
+        // Its edge still releases the visual seeds; only synthetic inputs need idle.
+        const bool native_press = plant_down && !g.plant_was;
+        if (g.valid && plant && !g.pending && !g.consumed && (idle || native_press) && now >= g.cooldown &&
             (deliberate || (on_soil && now - g.contact > 300000000ull))) {
-            g.pulse = plant;
-            g.until = now + 100000000ull;
+            if (idle) {
+                g.pulse = plant;
+                g.until = now + 100000000ull;
+            }
             remember_plant(now);
             xr::haptic(g.hand, .18f, .035f);
             notices::post("vr-plant", "Plant requested. Select Water Gun; either controller trigger aims and waters.", 5);
@@ -205,7 +236,7 @@ void remove() {
     g.stack = {};
     g.hand = 1;
     g.pending = g.consumed = false;
-    g.cooldown = g.refill_at = g.drop_at = 0;
+    g.cooldown = g.refill_at = g.drop_at = g.plant_button = 0;
     g.soil_latched = g.plant_was = false;
 }
 void line(xr::SpatialScene& scene, Vec3 a, Vec3 b, Vec3 color) {
@@ -224,24 +255,29 @@ void vr_placement::merge_input(uint64_t& buttons, uint64_t& capture) {
 }
 bool vr_placement::animating() {
     const auto now = qpc::now_ns();
-    return g.drop_at && now >= g.drop_at && now - g.drop_at < 800000000ull;
-}
-void vr_placement::draw(xr::SpatialScene& scene) {
-    const auto now = qpc::now_ns();
     const auto head = xr::head_view();
-    if (animating() && head.valid && head.reference_epoch == g.epoch) {
+    return g.drop_at && head.valid && head.reference_epoch == g.drop_epoch && now >= g.drop_at &&
+           now - g.drop_at < static_cast<uint64_t>((g.drop_duration + .2f) * 1e9f);
+}
+void vr_placement::draw_drop(xr::SpatialScene& scene) {
+    const auto now = qpc::now_ns();
+    if (animating()) {
         float from[3], to[3];
-        if (vr_camera::world_point(g.drop_from, g.epoch, from) && vr_camera::world_point(g.drop_to, g.epoch, to)) {
+        if (vr_camera::world_point(g.drop_from, g.drop_epoch, from) && vr_camera::world_point(g.drop_to, g.drop_epoch, to)) {
             const float seconds = (now - g.drop_at) * 1e-9f;
             for (int i = 0; i < 3; ++i) {
-                const float t = std::clamp((seconds - i * .055f) / .38f, 0.f, 1.f);
-                if (seconds < i * .055f || t >= 1.f) continue;
+                const float t = std::clamp((seconds - i * .07f) / g.drop_duration, 0.f, 1.f);
+                if (seconds < i * .07f || t >= 1.f) continue;
                 const Vec3 offset{(i - 1) * .022f, 0, (i % 2 ? 1.f : -1.f) * .018f};
-                const Vec3 p = vec(from) * (1 - t) + (vec(to) + offset) * t + Vec3{0, .08f * t * (1 - t), 0};
-                MeshWriter(scene).rounded_box(p, {1, 0, 0}, {0, 1, 0}, .013f, .020f, .010f, .006f, {.48f, .25f, .08f});
+                Vec3 p = vec(from) * (1 - t) + (vec(to) + offset) * t;
+                p.y = from[1] + (to[1] - from[1]) * t * t;
+                MeshWriter(scene).rounded_box(p, {1, 0, 0}, {0, 1, 0}, .020f, .027f, .014f, .008f, {.66f, .38f, .12f});
             }
         }
     }
+}
+void vr_placement::draw(xr::SpatialScene& scene) {
+    draw_drop(scene);
     if (!g.active)
         return;
     const auto color = g.valid ? Vec3{.15f, 1, .65f} : Vec3{1, .25f, .15f};
