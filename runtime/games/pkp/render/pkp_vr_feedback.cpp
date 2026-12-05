@@ -38,7 +38,7 @@ void game_frame(::Ctx*) {
     const auto action = guest::ok(component, layout::kActionId + 2) ? guest::rd<uint16_t>(component + layout::kActionId) : 0;
     const bool ability=action>=layout::kFirstMoveAction&&action<=layout::kLastMoveAction;
     const bool active = vr_camera::first_person_active() && (g.playing || (ability && play_follow_live())) && !menu_has_selection() &&
-                        !vr_avatar::swimming() && !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() &&
+                        !vr_avatar::body_visible() && !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() &&
                         (settings::get_bool(settings::Key::VrTargetMarker) || settings::get_bool(settings::Key::VrTargetHaptics));
     if (!active) {
         g.latch[0] = g.latch[1] = {};

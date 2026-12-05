@@ -13,6 +13,7 @@
 #include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_camera.h"
 #include "render/pkp_vr_handset.h"
+#include "render/pkp_vr_hands.h"
 #include "render/pkp_vr_photo.h"
 #include "ui/pkp_menu.h"
 namespace nxrt::games::pkp {
@@ -28,7 +29,8 @@ void game_frame(::Ctx*) {
     g.active = xr::running() && head.valid && vr_camera::first_person_active() && play_follow_live() &&
                settings::get_bool(settings::Key::VrPhysicalPlanting) && guest::ok(player + layout::kSelectedMove, 1) &&
                guest::rd<uint8_t>(player + layout::kSelectedMove) == layout::kWaterGunSkill && !menu_has_selection() &&
-               !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() && !vr_avatar::swimming();
+               !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() && !vr_avatar::body_visible() &&
+               !vr_hands::tool_active(0) && !vr_hands::tool_active(1);
     const xr::HandView hands[] = {xr::hand_view(0), xr::hand_view(1)};
     bool down[2];
     for (int h = 0; h < 2; ++h) {
@@ -59,7 +61,7 @@ void install(const FeatureInstall& in) { g.base = in.base; }
 void remove() { g = {}; }
 } // namespace
 void vr_watering::merge_input(uint64_t& buttons, uint64_t& capture) {
-    if (!g.active)
+    if (!g.active || vr_hands::tool_active(0) || vr_hands::tool_active(1))
         return;
     capture |= hid::btn(hid::kBtnZR) | hid::btn(hid::kBtnZL);
     if (g.watering)

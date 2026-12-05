@@ -87,10 +87,10 @@ void game_frame(::Ctx* c) {
     // the last valid seed preview at the start of its planting animation.
     if (g.seed && g.stack.count && g.valid && !g.pending && !g.consumed && native_down && !g.plant_was &&
         head.valid && head.reference_epoch == g.epoch && vr_camera::first_person_active() &&
-        !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() && !vr_avatar::swimming())
+        !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() && !vr_avatar::body_visible())
         remember_plant(now);
     if (!xr::running() || !head.valid || (!g.playing && !play_follow_live()) || !vr_camera::first_person_active() || menu_has_selection() || vr_inventory::busy() ||
-        vr_handset::busy() || vr_photo::active() || vr_avatar::swimming()) {
+        vr_handset::busy() || vr_photo::active() || vr_avatar::body_visible()) {
         g.plant_was = native_down;
         reset();
         return;

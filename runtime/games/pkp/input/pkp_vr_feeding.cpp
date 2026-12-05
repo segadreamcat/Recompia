@@ -117,7 +117,7 @@ void game_frame(::Ctx* c) {
     const uint64_t now = qpc::now_ns();
     const auto head = xr::head_view();
     const bool usable = xr::wanted() && xr::running() && g.playing && vr_camera::first_person_active() &&
-                        settings::get_bool(settings::Key::VrHandFeeding) && head.valid && !menu_has_selection() && !vr_avatar::swimming() &&
+                        settings::get_bool(settings::Key::VrHandFeeding) && head.valid && !menu_has_selection() && !vr_avatar::body_visible() &&
                         !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active();
     if (!usable) {
         g.motion.last = 0;

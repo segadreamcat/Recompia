@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: prevent physical Water Gun from sharing transformed-tool input and suppress human hand gestures in nonhuman forms. Update: runtime only; existing shaders are retained.
+
 - VR: use the tracked handheld camera when entering native Photo Mode from menus or controller shortcuts. Update: runtime only; existing shaders are retained.
 
 - VR: add a grabbable hammer and physical crafting workbench with native recipe selection and material requirements. Update: runtime only; existing shaders are retained.

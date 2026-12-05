@@ -34,7 +34,7 @@ void game_frame(::Ctx*) {
     const auto head = xr::head_view();
     const bool available = xr::running() && g.playing && vr_camera::follows_player() && vr_camera::first_person_active() &&
                            settings::get_bool(settings::Key::VrWhipCast) && g.context && g.button && !menu_has_selection() &&
-                           !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() && !vr_avatar::swimming() &&
+                           !vr_inventory::busy() && !vr_handset::busy() && !vr_photo::active() && !vr_avatar::body_visible() &&
                            !vr_feeding::captured(0) && !vr_feeding::captured(1);
     if (!available) {
         g.gesture.reset();
