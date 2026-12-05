@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: stop missed food tosses at native terrain faces and show a short ground splat. Update: runtime only; existing shaders are retained.
+
 - VR: prevent inventory-opening heap corruption by keeping pane draw observers out of the menu scanner’s private page cache. Update: runtime only; the game shader cache is retained.
 +
 +- VR: synchronize device-wide idle waits with the headset queue while retaining independent queue locks during ordinary rendering.

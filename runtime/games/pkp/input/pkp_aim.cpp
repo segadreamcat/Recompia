@@ -608,6 +608,49 @@ bool aim::begin_vr_strike(uint64_t now_ns, float target[3], const float *eye, co
     return true;
 }
 
+bool aim::trace_segment(const float from[3], const float to[3], float hit[3], float normal[3]) {
+    if (!g.base) return false;
+    int cell[3], step[3];
+    float delta[3], next[3], stride[3];
+    constexpr float offset[] = {102400.f, 0, 102400.f};
+    for (int i = 0; i < 3; ++i) {
+        if (!std::isfinite(from[i]) || !std::isfinite(to[i]) || std::fabs(from[i]) > 1000000.f || std::fabs(to[i]) > 1000000.f)
+            return false;
+        cell[i] = static_cast<int>(std::floor((from[i] + offset[i]) / 100.f));
+        delta[i] = to[i] - from[i];
+        step[i] = delta[i] >= 0 ? 1 : -1;
+        stride[i] = std::fabs(delta[i]) > 1e-6f ? 100.f / std::fabs(delta[i]) : 1e30f;
+        const float edge = (cell[i] + (step[i] > 0 ? 1 : 0)) * 100.f - offset[i];
+        next[i] = stride[i] < 1e30f ? std::max(0.f, (edge - from[i]) / delta[i]) : 1e30f;
+    }
+    if (solid_cell(cell[0], cell[1], cell[2])) {
+        int axis = 0;
+        for (int i = 1; i < 3; ++i)
+            if (std::fabs(delta[i]) > std::fabs(delta[axis])) axis = i;
+        if (std::fabs(delta[axis]) < 1e-6f) return false;
+        std::copy_n(from, 3, hit);
+        std::fill_n(normal, 3, 0.f);
+        normal[axis] = static_cast<float>(-step[axis]);
+        hit[axis] = (cell[axis] + (step[axis] < 0 ? 1 : 0)) * 100.f - offset[axis];
+        return true;
+    }
+    // Flight frames span only a few cells. Bound malformed or discontinuous tracking.
+    for (int n = 0; n < 128; ++n) {
+        int axis = next[0] <= next[1] && next[0] <= next[2] ? 0 : (next[1] <= next[2] ? 1 : 2);
+        const float t = next[axis];
+        if (t > 1.f) return false;
+        cell[axis] += step[axis];
+        next[axis] += stride[axis];
+        if (!solid_cell(cell[0], cell[1], cell[2])) continue;
+        for (int i = 0; i < 3; ++i) {
+            hit[i] = from[i] + delta[i] * t;
+            normal[i] = i == axis ? static_cast<float>(-step[i]) : 0.f;
+        }
+        return true;
+    }
+    return false;
+}
+
 const Feature kAimFeature = {.name = "aim", .install = &install};
 
 }  // namespace nxrt::games::pkp

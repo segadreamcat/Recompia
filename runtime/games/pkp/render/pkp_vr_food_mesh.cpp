@@ -128,4 +128,32 @@ void draw(xr::SpatialScene& scene, uint32_t item, const xr::HandView& hand, int 
             writer.triangle(cut, edge[0], edge[1], {.96f, .84f, .57f});
     }
 }
+void splat(xr::SpatialScene& scene, uint32_t item, spatial::Vec3 center, spatial::Vec3 normal, float seconds) {
+    using namespace spatial;
+    if (seconds < 0 || seconds >= .8f) return;
+    Vec3 color{.78f, .38f, .08f};
+    const auto source = vr_tool_mesh::food(item);
+    if (!source.empty()) {
+        color = {};
+        for (const auto& v : source) color = color + vec(v.color);
+        color = color * (1.f / static_cast<float>(source.size()));
+    }
+    const Vec3 right = norm(cross(normal, std::fabs(normal.y) > .8f ? Vec3{0, 0, 1} : Vec3{0, 1, 0})), up = cross(normal, right);
+    const float fade = std::clamp((.8f - seconds) / .2f, 0.f, 1.f);
+    const float radius = (.065f + .11f * std::min(seconds / .18f, 1.f)) * fade;
+    center = center + normal * .004f;
+    MeshWriter mesh(scene);
+    for (int i = 0; i < 32; ++i) {
+        const float a = i * .19634954f, b = (i + 1) * .19634954f;
+        const float ra = radius * (1 + .18f * std::sin(a * 7)), rb = radius * (1 + .18f * std::sin(b * 7));
+        mesh.triangle(center, center + (right * std::cos(a) + up * std::sin(a)) * ra,
+                      center + (right * std::cos(b) + up * std::sin(b)) * rb, color);
+    }
+    for (int i = 0; i < 9; ++i) {
+        const float a = i * 2.399963f, speed = .3f + .05f * (i % 3);
+        const float height = std::max(0.f, (.65f + .08f * (i % 4)) * seconds - 1.75f * seconds * seconds);
+        const Vec3 p = center + (right * std::cos(a) + up * std::sin(a)) * (speed * seconds) + normal * height;
+        mesh.rounded_box(p, right, normal, .018f * fade, .014f * fade, .014f * fade, .006f * fade, color);
+    }
+}
 } // namespace nxrt::games::pkp::vr_food_mesh

@@ -7,6 +7,7 @@
 #include "core/pkp_resident_census.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_vr_food_gesture.h"
+#include "input/pkp_aim.h"
 #include "input/pkp_vr_inventory.h"
 #include "input/pkp_vr_item_motion.h"
 #include "nxrt/input_source.h"
@@ -29,7 +30,9 @@ using namespace spatial;
 struct State {
     uint64_t base = 0, last_feed = 0, refill_at = 0, bite_until = 0;
     bool eat_pending = false;
-    uint32_t bite_food = 0;
+    uint32_t bite_food = 0, impact_food = 0;
+    uint64_t impact_at = 0, impact_epoch = 0;
+    float impact_point[3] = {}, impact_normal[3] = {};
     xr::HandView bite_pose;
     Vec3 bite_position{};
     bool grip = false, offering = false, owned = false, consumed = false;
@@ -217,7 +220,7 @@ void game_frame(::Ctx* c) {
         return;
     }
     g.owned = g.offering = true;
-    Vec3 held = held_point(hv, g.hand);
+    Vec3 held = held_point(hv, g.hand), flight_start = held;
     if (settings::get_bool(settings::Key::VrTwoHandItems)) {
         const xr::HandView hands[] = {xr::hand_view(0), xr::hand_view(1)};
         Vec3 palms[] = {held_point(hands[0], 0), held_point(hands[1], 1)};
@@ -243,6 +246,7 @@ void game_frame(::Ctx* c) {
             }
         }
         const bool was_flying = g.motion.flying;
+        flight_start = g.motion.position;
         const int received = g.motion.update(palms, valid, squeezed, head.reference_epoch, now, hands[g.hand].grip.frame, handles);
         g.world_flight = false;
         if (g.motion.flying) {
@@ -269,6 +273,32 @@ void game_frame(::Ctx* c) {
     } else {
         g.motion.last = 0;
         g.motion.flying = false;
+    }
+    // Sweep the fruit's underside through the native terrain. Motion overwrites
+    // its previous endpoint, so the start was retained before integration.
+    if (g.motion.flying && !g.awaiting_debit) {
+        const float support = vr_food_mesh::extent(g.food, g.throw_pose, g.hand, {0, 1, 0});
+        const auto end = g.motion.position - Vec3{0, support, 0}, start = flight_start - Vec3{0, support, 0};
+        const float a[] = {start.x, start.y, start.z}, b[] = {end.x, end.y, end.z};
+        float world_a[3], world_b[3];
+        if (vr_camera::reference_point(a, head.reference_epoch, world_a) &&
+            vr_camera::reference_point(b, head.reference_epoch, world_b) &&
+            aim::trace_segment(world_a, world_b, g.impact_point, g.impact_normal)) {
+            g.impact_at = now;
+            g.impact_epoch = head.reference_epoch;
+            g.impact_food = g.food;
+            g.world_flight = false;
+            g.motion.reset(g.hand, held_point(xr::hand_view(g.hand), g.hand), head.reference_epoch, now);
+            g.consumed = true;
+            g.refill_at = now + 650000000ull;
+            g.offering = false;
+            g.owned = true;
+            g.mouth.reset();
+            xr::haptic(g.hand, .12f, .025f);
+            NXLOG_I("vr", "food terrain impact: item %u at %.1f,%.1f,%.1f", g.food,
+                    g.impact_point[0], g.impact_point[1], g.impact_point[2]);
+            return;
+        }
     }
     const auto owning = xr::hand_view(g.hand);
     const bool grip = owning.squeeze > .65f;
@@ -342,7 +372,7 @@ void remove() {
     g.pending_hand = -1;
     g.motion = {};
     g.awaiting_debit = false;
-    g.bite_until = 0;
+    g.bite_until = g.impact_at = 0;
     g.eat_pending = false;
     g.refill_at = 0;
     g.mouth.reset();
@@ -361,6 +391,15 @@ void vr_feeding::merge_input(uint64_t& buttons, uint64_t& capture) {
         buttons |= g.pulse_buttons;
 }
 void vr_feeding::draw(xr::SpatialScene& scene) {
+    const auto now = qpc::now_ns();
+    const auto impact_head = xr::head_view();
+    if (g.impact_at && now >= g.impact_at && now - g.impact_at < 800000000ull && impact_head.valid &&
+        impact_head.reference_epoch == g.impact_epoch) {
+        float p[3], n[3], end[3];
+        for (int i = 0; i < 3; ++i) end[i] = g.impact_point[i] + g.impact_normal[i];
+        if (vr_camera::world_point(g.impact_point, g.impact_epoch, p) && vr_camera::world_point(end, g.impact_epoch, n))
+            vr_food_mesh::splat(scene, g.impact_food, vec(p), norm(vec(n) - vec(p)), (now - g.impact_at) * 1e-9f);
+    }
     if (qpc::now_ns() < g.bite_until) {
         const auto hand = xr::hand_view(g.hand);
         const auto head = xr::head_view();
