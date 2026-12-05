@@ -48,6 +48,7 @@ EyeView head_view();
 void haptic(int hand, float amplitude, float seconds);
 // A brief virtual pad press and input capture for an application's spatial controls. A zero mask releases capture.
 void spatial_input(uint64_t buttons, uint64_t capture, uint64_t until_ns);
+// picture -1 selects a filtered matte fabric weave using the vertex UVs.
 struct SpatialVertex { float pos[3], color[4], uv[2]; float picture = 0; };
 struct SpatialScene {
     static constexpr uint32_t kMaxVertices = 16380;   // two gloves (~10200) plus the wrist display and vine

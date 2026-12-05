@@ -1,7 +1,11 @@
 # Changelog
 
 ## Unreleased
-
++
++- VR: synchronize device-wide idle waits with the headset queue while retaining independent queue locks during ordinary rendering.
++- VR: halve overhead speech-bubble size around its projected tail, inset edge bubbles and remove the native oversized copy from the lifted HUD.
++- VR: give the red-and-white backpack a filtered fabric weave, softer panels and sewn seam details; wait for inventory readiness before enabling slot touches.
++
 - VR: estimate food tosses from the controller's recent stroke and keep released food in world space through walking and turning.
 - VR: enlarge held food a further 30% and show a brief bite-out effect only after the native Eat action consumes it.
 - VR: enlarge backpack item icons and reach depth; grabbing a slot navigates to that native item before confirming it.

@@ -321,15 +321,36 @@ void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const fl
     g.ui_yaw += dy * a;
     const V right{std::cos(g.ui_yaw), 0, std::sin(g.ui_yaw)}, up{0, 1, 0};
     const float hw = width * .5f, hh = hw * hud[3] / hud[2] * 1.f;   // the band's own shape (16:9 at full HUD)
+    const auto labels = vr_world_labels::snapshot();
+    // Extend the source only as far as active labels need. Keeping the crop
+    // tight preserves HUD texel density without allocating larger picture images.
+    if (labels.count) {
+        auto* r = g.scene.picture_rect + 4;
+        float x0 = r[0], y0 = r[1], x1 = r[0] + r[2], y1 = r[1] + r[3];
+        for (uint32_t i = 0; i < labels.count; ++i) {
+            const auto& p = labels.rects[i];
+            x0 = std::min(x0, p[0]);
+            y0 = std::min(y0, p[1]);
+            x1 = std::max(x1, p[0] + p[2]);
+            y1 = std::max(y1, p[1] + p[3]);
+        }
+        r[0] = x0;
+        r[1] = y0;
+        r[2] = x1 - x0;
+        r[3] = y1 - y0;
+    }
+    const float* source = g.scene.picture_rect + 4;
     // the sheet in band coordinates (u right, v down), cut around the hole the watch's wheel leaves
     auto rect = [&](float u0, float v0, float u1, float v1) {
         if (u1 <= u0 || v1 <= v0) return;
         auto at = [&](float u, float v) { return g.ui_center + right * ((u - .5f) * 2 * hw) + up * ((.5f - v) * 2 * hh); };
         const Color white{1, 1, 1};
-        triangle(at(u0, v0), at(u0, v1), at(u1, v1), white, 2, {u0, v0, 0}, {u0, v1, 0}, {u1, v1, 0});
-        triangle(at(u0, v0), at(u1, v1), at(u1, v0), white, 2, {u0, v0, 0}, {u1, v1, 0}, {u1, v0, 0});
+        auto uv = [&](float u, float v) {
+            return V{(hud[0] + u * hud[2] - source[0]) / source[2], (hud[1] + v * hud[3] - source[1]) / source[3], 0};
+        };
+        triangle(at(u0, v0), at(u0, v1), at(u1, v1), white, 2, uv(u0, v0), uv(u0, v1), uv(u1, v1));
+        triangle(at(u0, v0), at(u1, v1), at(u1, v0), white, 2, uv(u0, v0), uv(u1, v1), uv(u1, v0));
     };
-    vr_world_labels::preserve(g.scene);
     RectPieces<> pieces({0, 0, 1, 1});
     auto subtract = [&](const float* p, float pad) {
         pieces.subtract({(p[0] - pad - hud[0]) / hud[2], (p[1] - pad - hud[1]) / hud[3], (p[0] + p[2] + pad - hud[0]) / hud[2],
@@ -337,12 +358,13 @@ void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const fl
     };
     if (hole && hole[2] > 0)
         subtract(hole, .012f * hud[2]);
-    for (uint32_t i = 0; i < g.scene.preserved_count; ++i)
-        subtract(g.scene.preserved[i], 0);
+    for (uint32_t i = 0; i < labels.count; ++i)
+        subtract(labels.rects[i].data(), 0);
     for (size_t i = 0; i < pieces.count; ++i) {
         const auto& p = pieces.values[i];
         rect(p.x0, p.y0, p.x1, p.y1);
     }
+    vr_world_labels::draw(g.scene, head, labels);
 }
 // The game's whole 2D layer: all of the square picture (its 2D reaches above and below the 16:9 middle, the conversation box among it),
 // moved by the user's HUD inset. Lifting all of it leaves no edge of the painted-back world inside the view.

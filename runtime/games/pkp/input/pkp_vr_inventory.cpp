@@ -230,7 +230,7 @@ void game_frame(::Ctx*) {
             return;
         }
         g.panel.active = true;
-        menu_touch::set_bag_active(true);
+        menu_touch::set_bag_active(g.seen_menu && g.open_since && now - g.open_since > 100000000ull);
         g.panel.hand = g.object.hand();
         g.panel.open = g.open_since ? std::clamp(static_cast<float>(now - g.open_since) * 1e-9f / .32f, 0.f, 1.f) : 0;
         g.panel.open = g.panel.open * g.panel.open * (3 - 2 * g.panel.open);

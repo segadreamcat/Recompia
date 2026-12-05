@@ -16,6 +16,8 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
     const float angle = panel.open * 2.65f, c = std::cos(angle), s = std::sin(angle);
     auto point = [&](const float* p, bool flap) {
         Vec3 v{p[0] * .832f, p[1] * .78f, p[2] * .27f};
+        const float cushion = std::max(0.f, 1 - 4 * p[0] * p[0]) * std::max(0.f, 1 - 4 * p[1] * p[1]);
+        v.z += (p[2] >= 0 ? 1.f : -1.f) * .008f * cushion;
         if (flap) {
             const float y = v.y - .0182f, z = v.z - .11f;
             v.y = .0182f + y * c - z * s;
@@ -35,7 +37,10 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
                     return point(p, part != 0);
                 };
                 for (int j = 1; j + 1 < count; ++j)
-                    mesh.triangle(at(polygon[0]), at(polygon[j]), at(polygon[j + 1]), color);
+                    mesh.triangle(at(polygon[0]), at(polygon[j]), at(polygon[j + 1]), color, -1,
+                                  {polygon[0].x * .832f + polygon[0].z * .27f, polygon[0].y * .78f, 0},
+                                  {polygon[j].x * .832f + polygon[j].z * .27f, polygon[j].y * .78f, 0},
+                                  {polygon[j + 1].x * .832f + polygon[j + 1].z * .27f, polygon[j + 1].y * .78f, 0});
             };
             if (tone < .03f) {
                 emit(triangle, 3, {.024f, .03f, .04f});
@@ -52,11 +57,17 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
                     if (inside_a != inside_b)
                         polygon[count++] = a + (b - a) * (-a.y / (b.y - a.y));
                 }
-                emit(polygon.data(), count, (half ? Vec3{.68f, .018f, .03f} : Vec3{.88f, .90f, .86f}) * light);
+                emit(polygon.data(), count, (half ? Vec3{.61f, .035f, .05f} : Vec3{.83f, .85f, .79f}) * light);
             }
         }
     }
     mesh.rounded_box(body + normal * .14f, right, up, .754f, .014f, 0, .007f, {.025f, .03f, .04f});
+    // Small sewn stitches along the red/white panel seam.
+    for (int i = 0; i < 34; ++i) {
+        const float x = -.35f + i * .021f;
+        mesh.quad(body + right * x + normal * .150f + up * .010f, right, up, .010f, .0018f, {.78f, .69f, .54f});
+        mesh.quad(body + right * x + normal * .150f - up * .010f, right, up, .010f, .0018f, {.78f, .69f, .54f});
+    }
     // The native item slots sit inside the opening, with the front flap folded below them.
     if (panel.open > .85f)
         mesh.quad(center, right, up, panel.width, panel.height, {1, 1, 1}, 2);
