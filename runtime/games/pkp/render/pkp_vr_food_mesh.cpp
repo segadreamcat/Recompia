@@ -8,7 +8,7 @@
 #include <unordered_map>
 namespace nxrt::games::pkp::vr_food_mesh {
 namespace {
-constexpr float kScale = 2.72f;
+constexpr float kScale = 3.536f;
 struct Bounds {
     spatial::Vec3 center;
     spatial::Vec3 half;
@@ -74,7 +74,7 @@ float extent(uint32_t item, const xr::HandView& hand, int side, spatial::Vec3 ax
             std::fabs(spatial::dot(a.front, axis)) * b.half.z) *
            kScale;
 }
-void draw(xr::SpatialScene& scene, uint32_t item, const xr::HandView& hand, int side, spatial::Vec3 center) {
+void draw(xr::SpatialScene& scene, uint32_t item, const xr::HandView& hand, int side, spatial::Vec3 center, bool bitten) {
     using namespace spatial;
     const auto frame = vr_hand_mesh::frame(hand, side);
     if (!frame.valid)
@@ -84,18 +84,48 @@ void draw(xr::SpatialScene& scene, uint32_t item, const xr::HandView& hand, int 
     MeshWriter writer(scene);
     const auto mesh = vr_tool_mesh::food(item);
     if (mesh.empty()) {
-        writer.rounded_box(center, right, up, .055f * kScale, .055f * kScale, .04f * kScale, .025f * kScale, {.45f, .28f, .12f});
+        const float remaining = bitten ? .68f : 1.f;
+        writer.rounded_box(center - right * ((1 - remaining) * .0275f * kScale), right, up, .055f * kScale * remaining, .055f * kScale,
+                           .04f * kScale, .015f * kScale, {.45f, .28f, .12f});
+        if (bitten)
+            writer.quad(center + right * (.0275f * kScale * (2 * remaining - 1)), front, up, .035f * kScale, .045f * kScale,
+                        {.96f, .84f, .57f});
         return;
     }
     const auto b = bounds(item);
     auto point = [&](const vr_tool_mesh::Vertex& v) {
         return center + (right * (v.point[0] - b.center.x) + up * (v.point[1] - b.center.y) + front * (v.point[2] - b.center.z)) * kScale;
     };
+    // Clip a bite from the upper side and seal the exposed flesh. This changes
+    // only the confirmed consumed prop, never the authoritative inventory.
+    const Vec3 bite_normal = norm(right + up * .55f);
+    const float support = (b.half.x + .55f * b.half.y) * kScale / std::sqrt(1.f + .55f * .55f);
+    const Vec3 cut = center + bite_normal * (support * .30f);
+    auto distance = [&](Vec3 p) { return dot(p - cut, bite_normal); };
     for (size_t i = 0; i + 2 < mesh.size(); i += 3) {
-        const auto& a = mesh[i];
-        const auto& b = mesh[i + 1];
-        const auto& c = mesh[i + 2];
-        writer.triangle(point(a), point(b), point(c), vec(a.color));
+        const Vec3 tri[] = {point(mesh[i]), point(mesh[i + 1]), point(mesh[i + 2])};
+        if (!bitten) {
+            writer.triangle(tri[0], tri[1], tri[2], vec(mesh[i].color));
+            continue;
+        }
+        Vec3 polygon[4], edge[2];
+        int count = 0, edges = 0;
+        for (int j = 0; j < 3; ++j) {
+            const Vec3 a = tri[j], next = tri[(j + 1) % 3];
+            const float da = distance(a), db = distance(next);
+            if (da <= 0)
+                polygon[count++] = a;
+            if ((da <= 0) != (db <= 0)) {
+                const Vec3 p = a + (next - a) * (da / (da - db));
+                polygon[count++] = p;
+                if (edges < 2)
+                    edge[edges++] = p;
+            }
+        }
+        for (int j = 1; j + 1 < count; ++j)
+            writer.triangle(polygon[0], polygon[j], polygon[j + 1], vec(mesh[i].color));
+        if (edges == 2)
+            writer.triangle(cut, edge[0], edge[1], {.96f, .84f, .57f});
     }
 }
 } // namespace nxrt::games::pkp::vr_food_mesh

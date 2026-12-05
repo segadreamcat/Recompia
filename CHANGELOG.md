@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- VR: estimate food tosses from the controller's recent stroke and keep released food in world space through walking and turning.
+- VR: enlarge held food a further 30% and show a brief bite-out effect only after the native Eat action consumes it.
+- VR: enlarge backpack item icons and reach depth; grabbing a slot navigates to that native item before confirming it.
+- VR: retain overhead chatter and its tail at the native speaker projection, separate from the floating HUD.
+- VR: project tracked geometry on the GPU with proper near-plane clipping, release the graphics queue during headset-image waits, and retain slot lookup for non-food equipped items. Update: runtime only; the game shader cache is retained.
+
 - VR: pass, toss and catch equipped food with tracked hands; show remaining native stack counts and refill the held fruit after eating or gifting.
 - VR: enlarge held food by 70%, keep fruit upright and lay carrots along the palm.
 - VR: place seeds by touching soil and aim Water Gun with either controller; native actions retain inventory and terrain rules.

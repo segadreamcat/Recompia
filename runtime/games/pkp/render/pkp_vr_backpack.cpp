@@ -15,10 +15,10 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
                body = vec(panel.bag_center);
     const float angle = panel.open * 2.65f, c = std::cos(angle), s = std::sin(angle);
     auto point = [&](const float* p, bool flap) {
-        Vec3 v{p[0] * .64f, p[1] * .60f, p[2] * .27f};
+        Vec3 v{p[0] * .832f, p[1] * .78f, p[2] * .27f};
         if (flap) {
-            const float y = v.y - .014f, z = v.z - .11f;
-            v.y = .014f + y * c - z * s;
+            const float y = v.y - .0182f, z = v.z - .11f;
+            v.y = .0182f + y * c - z * s;
             v.z = .11f + y * s + z * c;
         }
         return body + right * v.x + up * v.y + normal * v.z;
@@ -56,7 +56,7 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
             }
         }
     }
-    mesh.rounded_box(body + normal * .14f, right, up, .58f, .014f, 0, .007f, {.025f, .03f, .04f});
+    mesh.rounded_box(body + normal * .14f, right, up, .754f, .014f, 0, .007f, {.025f, .03f, .04f});
     // The native item slots sit inside the opening, with the front flap folded below them.
     if (panel.open > .85f)
         mesh.quad(center, right, up, panel.width, panel.height, {1, 1, 1}, 2);

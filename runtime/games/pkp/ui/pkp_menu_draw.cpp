@@ -8,7 +8,9 @@
 // Pooled layouts are never handed to the draw, so "a pane of this layout went through a draw this frame" is the drawn test. The hooks sit
 // on each draw's flag store (pane in x0, x21 for 0x7101f77fe0); pane +216 is its layout (the draw reads [pane+0xd8]+0x2e0, the layout's
 // renderer, as 0x7101f56180 does). The scan then keeps only layouts drawn in the last kDrawnFrames frames.
+#include "ui/pkp_menu_draw.h"
 #include "ui/pkp_menu_internal.h"
+#include <array>
 
 #include <atomic>
 #include <cmath>
@@ -16,6 +18,21 @@
 #include <cstring>
 #include <vector>
 
+namespace nxrt::games::pkp::menu_draw {
+struct Client {
+    const char* name;
+    Observer callback;
+};
+static std::array<Client, 8> clients{};
+static uint32_t count = 0;
+void observe(const char* name, Observer callback) {
+    for (uint32_t i = 0; i < count; ++i)
+        if (clients[i].callback == callback && std::strcmp(clients[i].name, name) == 0)
+            return;
+    if (count < clients.size())
+        clients[count++] = {name, callback};
+}
+} // namespace nxrt::games::pkp::menu_draw
 namespace nxrt::games::pkp::menu_detail {
 
 constexpr size_t kPaneLayout = 216;
@@ -59,6 +76,8 @@ struct DrawnPane {
     float m[16];
     uint32_t size = 0;
     uint8_t anchor = 0;
+    uint32_t observer_generation = ~0u, observer_mask = 0;
+    uint64_t observer_name = 0;
 };
 constexpr size_t kPaneSlots = 16384;
 DrawnPane g_drawn_panes[kPaneSlots];
@@ -79,6 +98,21 @@ bool pane_mark(uint64_t pane, uint32_t frame) {
         d.size = *reinterpret_cast<const uint32_t*>(pane + kPaneSize);
         d.anchor = *reinterpret_cast<const uint8_t*>(pane + kPaneAnchor);
         d.frame.store(mp ? frame : 0, std::memory_order_release);
+        const auto name = rd<uint64_t>(pane + kPaneName);
+        if (d.observer_generation != menu_draw::count || d.observer_name != name) {
+            d.observer_name = name;
+            d.observer_generation = menu_draw::count;
+            d.observer_mask = 0;
+            for (uint32_t i = 0; i < menu_draw::count; ++i) {
+                const size_t n = std::strlen(menu_draw::clients[i].name);
+                if (name && ok(name, n + 1) && std::memcmp(reinterpret_cast<const void*>(name), menu_draw::clients[i].name, n + 1) == 0)
+                    d.observer_mask |= 1u << i;
+            }
+        }
+        if (mp)
+            for (uint32_t i = 0; i < menu_draw::count; ++i)
+                if (d.observer_mask & (1u << i))
+                    menu_draw::clients[i].callback(pane, d.m, d.size, d.anchor);
         return false;
     }
     g_pane_table_full.fetch_add(1, std::memory_order_relaxed);

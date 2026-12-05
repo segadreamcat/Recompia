@@ -9,7 +9,7 @@ struct Panel {
     int hand = 0;
     float bag_center[3] = {}, open = 0;
     float center[3] = {}, right[3] = {}, up[3] = {0, 1, 0};
-    float width = .52f, height = .2925f;
+    float width = .676f, height = .38025f;
 };
 // Grip ownership persists until release, including after the hand leaves the
 // back reach zone.

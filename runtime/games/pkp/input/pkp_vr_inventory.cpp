@@ -2,9 +2,9 @@
 // A single back-reach bag. Its native item slots remain authoritative; the
 // camera is another choice beside them.
 #include "input/pkp_vr_inventory.h"
-#include "input/pkp_vr_feeding.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_vr_device_pose.h"
+#include "input/pkp_vr_feeding.h"
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
@@ -17,6 +17,7 @@
 #include "render/pkp_vr_photo.h"
 #include "render/pkp_vr_tool_mesh.h"
 #include "ui/pkp_menu.h"
+#include "ui/pkp_menu_touch.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -44,6 +45,7 @@ void press(hid::NpadButtonBit button, uint64_t now) {
 void close() {
     if (g.mode != Mode::Closed)
         NXLOG_I("vr", "back bag: closed from mode %d", static_cast<int>(g.mode));
+    menu_touch::set_bag_active(false);
     g.mode = Mode::Closed;
     g.camera_shortcut = false;
     g.panel = {};
@@ -204,8 +206,9 @@ void game_frame(::Ctx*) {
             const auto d = g.object.pose().local(spatial::vec(hv.grip.pos));
             // Keep the front item opening free for an equip grip; its back and the
             // case edges remain available for moving the bag itself.
-            const bool item_opening = std::fabs(d.x) < .275f && d.y > .008f && d.y < .332f && d.z > .04f;
-            const bool frame = std::fabs(d.x) < .40f && d.y > -.36f && d.y < .43f && std::fabs(d.z) < .25f && !item_opening;
+            const bool item_opening = std::fabs(d.x) < g.panel.width * .5f + .015f && d.y > .17f - g.panel.height * .5f - .015f &&
+                                      d.y < .17f + g.panel.height * .5f + .015f && d.z > .04f;
+            const bool frame = std::fabs(d.x) < .50f && d.y > -.45f && d.y < .55f && std::fabs(d.z) < .25f && !item_opening;
             if (!frame)
                 continue;
             g.object.hold(h, spatial::vec(hv.grip.pos), hv.grip.quat, g.object.pose());
@@ -227,6 +230,7 @@ void game_frame(::Ctx*) {
             return;
         }
         g.panel.active = true;
+        menu_touch::set_bag_active(true);
         g.panel.hand = g.object.hand();
         g.panel.open = g.open_since ? std::clamp(static_cast<float>(now - g.open_since) * 1e-9f / .32f, 0.f, 1.f) : 0;
         g.panel.open = g.panel.open * g.panel.open * (3 - 2 * g.panel.open);
@@ -249,13 +253,15 @@ void game_frame(::Ctx*) {
                     const auto d = g.tip[h] - center;
                     const float side = spatial::dot(d, pose.right), y = spatial::dot(d, pose.up), depth = spatial::dot(d, pose.normal);
                     const bool over =
-                        std::fabs(side) < g.panel.width * .5f && std::fabs(y) < g.panel.height * .5f && depth > -.12f && depth < .10f;
+                        std::fabs(side) < g.panel.width * .5f && std::fabs(y) < g.panel.height * .5f && depth > -.18f && depth < .14f;
                     g.panel.item_hover |= over;
                     item_contact = over;
                     if (grabbing && !g.grab_was[h] && over && g.panel.open > .9f) {
-                        vr_feeding::bag_pick(h);
-                        press(hid::kBtnA, now);
-                        xr::haptic(h, .25f, .04f);
+                        const float x = (side / g.panel.width + .5f) * 1920.f, canvas_y = (.5f - y / g.panel.height) * 1080.f;
+                        if (menu_touch::request(x, canvas_y)) {
+                            vr_feeding::bag_pick(h);
+                            xr::haptic(h, .25f, .04f);
+                        }
                     }
                 }
                 if (hv.aim.valid && g.panel.open > .9f) {
@@ -322,6 +328,8 @@ bool vr_inventory::busy() { return g.mode != Mode::Closed; }
 bool vr_inventory::hide_models() { return g.mode == Mode::CameraWait; }
 vr_inventory::Panel vr_inventory::panel() { return g.panel; }
 void vr_inventory::merge_input(uint64_t& buttons, uint64_t& capture) {
+    if (g.mode == Mode::Bag)
+        buttons |= menu_touch::buttons();
     if (g.camera_shortcut || vr_photo::active())
         capture |= hid::btn(hid::kBtnX);
     for (int h = 0; h < 2; ++h)

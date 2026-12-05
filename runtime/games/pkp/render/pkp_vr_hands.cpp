@@ -21,6 +21,7 @@
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
 #include "nxrt/qpc.h"
+#include "nxrt/rect_region.h"
 #include "nxrt/spatial_math.h"
 #include "nxrt/ui_layer.h"
 #include "nxrt/xr.h"
@@ -40,6 +41,7 @@
 #include "ui/pkp_vr_menu.h"
 #include "ui/pkp_vr_status.h"
 #include "ui/pkp_vr_widgets.h"
+#include "ui/pkp_vr_world_labels.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -327,17 +329,19 @@ void hud_sheet(const xr::EyeView &head, uint64_t now, const float *hud, const fl
         triangle(at(u0, v0), at(u0, v1), at(u1, v1), white, 2, {u0, v0, 0}, {u0, v1, 0}, {u1, v1, 0});
         triangle(at(u0, v0), at(u1, v1), at(u1, v0), white, 2, {u0, v0, 0}, {u1, v1, 0}, {u1, v0, 0});
     };
-    if (hole && hole[2] > 0) {
-        // The native wheel's antialiased rim/shadow extends beyond its watch
-        // capture. Remove a padded source rectangle from the floating HUD too.
-        const float pad = .012f * hud[2];
-        const float u0 = std::clamp((hole[0] - pad - hud[0]) / hud[2], 0.f, 1.f),
-                    u1 = std::clamp((hole[0] + hole[2] + pad - hud[0]) / hud[2], 0.f, 1.f);
-        const float v0 = std::clamp((hole[1] - pad - hud[1]) / hud[3], 0.f, 1.f),
-                    v1 = std::clamp((hole[1] + hole[3] + pad - hud[1]) / hud[3], 0.f, 1.f);
-        rect(0, 0, 1, v0), rect(0, v1, 1, 1), rect(0, v0, u0, v1), rect(u1, v0, 1, v1);
-    } else {
-        rect(0, 0, 1, 1);
+    vr_world_labels::preserve(g.scene);
+    RectPieces<> pieces({0, 0, 1, 1});
+    auto subtract = [&](const float* p, float pad) {
+        pieces.subtract({(p[0] - pad - hud[0]) / hud[2], (p[1] - pad - hud[1]) / hud[3], (p[0] + p[2] + pad - hud[0]) / hud[2],
+                         (p[1] + p[3] + pad - hud[1]) / hud[3]});
+    };
+    if (hole && hole[2] > 0)
+        subtract(hole, .012f * hud[2]);
+    for (uint32_t i = 0; i < g.scene.preserved_count; ++i)
+        subtract(g.scene.preserved[i], 0);
+    for (size_t i = 0; i < pieces.count; ++i) {
+        const auto& p = pieces.values[i];
+        rect(p.x0, p.y0, p.x1, p.y1);
     }
 }
 // The game's whole 2D layer: all of the square picture (its 2D reaches above and below the 16:9 middle, the conversation box among it),
@@ -445,6 +449,7 @@ void game_frame(::Ctx *c) {
     g.scene.count = 0;
     g.scene.external_picture = false;
     std::fill(std::begin(g.scene.picture_rect), std::end(g.scene.picture_rect), 0.f);
+    g.scene.preserved_count = 0;
     const auto head = xr::head_view();
     const auto left = xr::hand_view(0), right = xr::hand_view(1);
     auto animated_left = left, animated_right = right;
@@ -482,6 +487,7 @@ void game_frame(::Ctx *c) {
         was = sheet ? 1 : 0;
         g.scene.count = 0;
         std::fill(std::begin(g.scene.picture_rect), std::end(g.scene.picture_rect), 0.f);
+        g.scene.preserved_count = 0;
         if (sheet) {
             float hud[4];
             hud_band(hud);
@@ -581,6 +587,7 @@ void game_frame(::Ctx *c) {
     }
     const bool wrist = settings::get_bool(settings::Key::VrWrist) && left_frame.valid && !vr_inventory::hide_models();
     std::fill(std::begin(g.scene.picture_rect), std::end(g.scene.picture_rect), 0.f);
+    g.scene.preserved_count = 0;
     // the HUD rects in the square render, moved by the user's whole-HUD inset; a rect is lifted only while its wrist is drawn
     const auto lift = [&](int k, const float *native) {
         const float scale = static_cast<float>(settings::get_double(settings::Key::VrHudScale));
@@ -797,7 +804,12 @@ void game_frame(::Ctx *c) {
         ui_layer::set_background_region(k, {r[0] - margin, r[1] - margin, r[2] + 2 * margin, r[3] + 2 * margin});
     }
 }
-void install(const FeatureInstall &in) { g.base = in.base; (void)vr_tool_mesh::boxing(); (void)vr_tool_mesh::rototiller(0); }
+void install(const FeatureInstall& in) {
+    vr_world_labels::install();
+    g.base = in.base;
+    (void)vr_tool_mesh::boxing();
+    (void)vr_tool_mesh::rototiller(0);
+}
 void remove() {
     g.tool_on[0] = g.tool_on[1] = false;
     g.scene.count = 0;

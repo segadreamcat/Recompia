@@ -23,7 +23,7 @@ struct State {
     std::atomic<bool> enabled{false}, home{false};
     std::atomic<uint64_t> pad_buttons{0}, pad_until{0};
     Touch touch;
-    bool phone = false, dialogue = false;
+    bool phone = false, dialogue = false, bag = false;
     std::vector<Target> targets;
 } g;
 } // namespace
@@ -31,19 +31,32 @@ bool phone_home() { return g.home.load(std::memory_order_relaxed); }
 void set_active(bool active) {
     std::lock_guard lock(g.mutex);
     g.phone = active;
-    g.enabled.store(g.phone || g.dialogue);
-    key_guide::enable_taps(g.phone || g.dialogue);
+    g.enabled.store(g.phone || g.dialogue || g.bag);
+    key_guide::enable_taps(g.phone || g.dialogue || g.bag);
     if (!active)
         g.home.store(false);
 }
 void set_dialogue_active(bool active) {
     std::lock_guard lock(g.mutex);
     g.dialogue = active;
-    g.enabled.store(g.phone || g.dialogue);
-    key_guide::enable_taps(g.phone || g.dialogue);
-    if (!active && !g.phone) {
+    g.enabled.store(g.phone || g.dialogue || g.bag);
+    key_guide::enable_taps(g.phone || g.dialogue || g.bag);
+    if (!active && !g.phone && !g.bag) {
         g.touch = {};
         g.targets.clear();
+        g.pad_until.store(0);
+        g.pad_buttons.store(0);
+    }
+}
+void set_bag_active(bool active) {
+    std::lock_guard lock(g.mutex);
+    if (g.bag == active)
+        return;
+    g.bag = active;
+    g.enabled.store(g.phone || g.dialogue || g.bag);
+    key_guide::enable_taps(g.phone || g.dialogue || g.bag);
+    if (!active && !g.phone && !g.dialogue) {
+        g.touch = {};
         g.pad_until.store(0);
         g.pad_buttons.store(0);
     }

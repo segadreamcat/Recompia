@@ -172,6 +172,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/ui/pkp_menu_touch.cpp"
         "${_pkp}/ui/pkp_menu_scan.cpp"
         "${_pkp}/ui/pkp_menu_draw.cpp"
+        "${_pkp}/ui/pkp_vr_world_labels.cpp"
         "${_pkp}/ui/pkp_menu_pick.cpp"
         "${_pkp}/ui/pkp_menu_in_game.cpp"
         "${_pkp}/ui/pkp_options.cpp"
