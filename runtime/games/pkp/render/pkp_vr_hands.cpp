@@ -496,7 +496,7 @@ void game_frame(::Ctx *c) {
     const uint16_t current_action=guest::ok(action_component,layout::kActionId+2)?guest::rd<uint16_t>(action_component+layout::kActionId):0;
     const bool ability=current_action>=layout::kFirstMoveAction&&current_action<=layout::kLastMoveAction;
     const bool active =
-        xr::running() && head.valid && (g.playing || ((g.tilling || ability) && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !vr_photo::active() && !vr_inventory::busy() && !menu_has_selection() && !vr_avatar::swimming();
+        xr::running() && head.valid && (g.playing || ((g.tilling || ability || vr_placement::animating()) && play_follow_live())) && settings::get_bool(settings::Key::VrFirstPerson) && !vr_handset::active() && !vr_photo::active() && !vr_inventory::busy() && !menu_has_selection() && !vr_avatar::swimming();
     if (!active) {
         if (!head.valid) g.tool_on[0] = g.tool_on[1] = false;
         reset_interaction();

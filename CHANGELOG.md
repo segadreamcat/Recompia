@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: refill remaining held seeds after planting and drop visible seeds toward the accepted soil target on a confirmed native plant. Update: runtime only; existing shaders are retained.
+
 - VR: stop missed food tosses at native terrain faces and show a short ground splat. Update: runtime only; existing shaders are retained.
 
 - VR: prevent inventory-opening heap corruption by keeping pane draw observers out of the menu scanner’s private page cache. Update: runtime only; the game shader cache is retained.
