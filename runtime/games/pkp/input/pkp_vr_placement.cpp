@@ -102,11 +102,11 @@ void game_frame(::Ctx* c) {
         dir[i] = ray_end[i] - eye[i];
     aim::held_ray(now, eye, dir);
     float target[3];
-    g.valid = seed ? aim::vr_target(target, eye, dir) : aim::vr_place_target(target, eye, dir);
+    g.valid = aim::vr_place_target(target, eye, dir);
     const bool trigger = hv.trigger > .65f;
     if (g.valid) {
         if (seed)
-            target[1] += 50.f;
+            target[1] -= 50.f; // soil surface below the validated open planting cell
         std::copy(target, target + 3, g.world);
         float local[3];
         g.valid = vr_camera::world_point(target, head.reference_epoch, local);
