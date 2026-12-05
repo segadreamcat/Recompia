@@ -12,6 +12,8 @@ constexpr uint64_t kFade = 0x1860, kFadeTarget = 0x27caac, kVisibilityReasons = 
 struct State {
     uint64_t base = 0, owned = 0;
     uint8_t alpha = 255;
+    uint16_t glide_form = 0;
+    bool glide_pending = false;
 } g;
 void install(const FeatureInstall &in) {
     g = {};
@@ -34,7 +36,26 @@ bool native_hidden(uint64_t player) {
     return (guest::rd<uint8_t>(player + kVisibilityReasons) & 0xfc) || guest::rd<uint8_t>(player + kVisibilityReasons + 1) ||
            (guest::rd<uint8_t>(player + kVisibilityReasons + 2) & 3);
 }
-} // namespace
+uint16_t form() {
+    const auto player = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
+    return guest::ok(player + layout::kPlayerForm, 2) ? guest::rd<uint16_t>(player + layout::kPlayerForm) : 0;
+}
+void frame(::Ctx*) {
+    const auto player = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
+    const auto action = guest::deref(player + layout::kAction);
+    const uint16_t id = guest::ok(action + layout::kActionId, 2) ? guest::rd<uint16_t>(action + layout::kActionId) : 0;
+    const auto current = form();
+    if (id == layout::kGlideAction) g.glide_pending = true;
+    if (g.glide_pending && current > 1 && current != 31 && current != layout::kRolloutForm && current != 296) {
+        g.glide_form = current; g.glide_pending = false;
+    }
+    if (!current || (current == 1 && id != layout::kGlideAction)) { g.glide_form = 0; g.glide_pending = false; }
+}
+}
+bool vr_avatar::gliding() { return g.glide_form && form() == g.glide_form; }
+bool vr_avatar::rolling() { return form() == layout::kRolloutForm; }
+bool vr_avatar::body_visible() { return form() > 1; }
+bool vr_avatar::riding() { return swimming() || gliding(); }
 bool vr_avatar::hands_visible() {
     const auto player = guest::deref(guest::deref(g.base + layout::kPlayerManager) + layout::kManagerPlayer);
     return guest::ok(player + layout::kPlayerForm, 2) && guest::rd<uint16_t>(player + layout::kPlayerForm) == layout::kDittoHumanForm &&
@@ -82,5 +103,5 @@ void vr_avatar::update(::Ctx *c, bool hide) {
         g.owned = 0;
     }
 }
-const Feature kVrAvatarFeature = {.name = "vr_avatar", .install = &install, .remove = &remove};
+const Feature kVrAvatarFeature = {.name = "vr_avatar", .install = &install, .remove = &remove, .game_frame = &frame};
 } // namespace nxrt::games::pkp

@@ -419,7 +419,7 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_swim_forward` | `1.15` | `-2.5` to `2` (clamped into it) | `NXRT_PKP_VR_SWIM_FORWARD` | Surf first-person eye offset along Lapras, in blocks; positive moves ahead of the face. |
 | `pkp` | `vr_head_steering` | `1` | `1` `0` | `NXRT_PKP_VR_HEAD_STEERING` | In VR, forward movement follows physical headset facing; turn your body to change walking direction; Surf uses stick movement independent of head look. |
 | `pkp` | `vr_turn_speed` | `2` | `1` to `4` (clamped into it) | `NXRT_PKP_VR_TURN_SPEED` | VR right-stick horizontal turning multiplier. Physical head turning stays one-to-one; 1 uses the native stick rate. |
-| `pkp` | `vr_shortcuts` | `1` | `1` `0` | `NXRT_PKP_VR_SHORTCUTS` | VR shortcuts: right-stick click/F11 changes view; short left-stick click/F12 captures a screenshot. |
+| `pkp` | `vr_shortcuts` | `1` | `1` `0` | `NXRT_PKP_VR_SHORTCUTS` | VR shortcuts: tap the right stick to jump, hold it to change view (or F11); left-stick click/F12 captures a screenshot. |
 | `pkp` | `vr_sharpness` | `0` | `0` to `1` (clamped into it) | `NXRT_PKP_VR_SHARPNESS` | Contrast-adaptive sharpening of the headset world image, 0 off to 1 strongest; independent of desktop upscaling. |
 | `pkp` | `vr_foveated` | `0` | `1` `0` | `NXRT_PKP_VR_FOVEATED` | Fixed foveated shading in VR: keep the centre full resolution and shade peripheral opaque geometry at 2x2 on supported GPUs. |
 | `pkp` | `vr_half_rate_pacing` | `0` | `1` `0` | `NXRT_PKP_VR_HALF_RATE_PACING` | Pace stereo pairs at 36 per second for a 72 Hz headset with compositor spacewarp. Enable spacewarp in your streaming app separately; resolution is unchanged. |
@@ -443,6 +443,8 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `vr_two_hand_items` | `1` | `1` `0` | `NXRT_PKP_VR_TWO_HAND_ITEMS` | Pass equipped food between hands; hold and release grip to toss it, grip to catch it. |
 | `pkp` | `vr_physical_planting` | `1` | `1` `0` | `NXRT_PKP_VR_PHYSICAL_PLANTING` | Place an equipped seed on the soil with a short hand dwell; native planting validates and consumes it. |
 | `pkp` | `vr_controller_building` | `1` | `1` `0` | `NXRT_PKP_VR_CONTROLLER_BUILDING` | Aim building from the held-item controller; wrist turn rotates and trigger places using native rules. |
+| `pkp` | `vr_wave_greetings` | `1` | `1` `0` | `NXRT_PKP_VR_WAVE_GREETINGS` | Wave an open hand at a nearby Pokemon while its native Talk prompt is shown to greet it. |
+| `pkp` | `vr_physical_crafting` | `1` | `1` `0` | `NXRT_PKP_VR_PHYSICAL_CRAFTING` | A physical workbench and grabbable hammer confirm native crafting choices after three strikes. |
 | `pkp` | `vr_touch_dialogue` | `1` | `1` `0` | `NXRT_PKP_VR_TOUCH_DIALOGUE` | Pin native conversations at reading distance and enlarge native responses into touch buttons. |
 | `pkp` | `vr_target_haptics` | `1` | `1` `0` | `NXRT_PKP_VR_TARGET_HAPTICS` | A short controller tick when a physical move acquires a solid target; no repeated buzz while held steady. |
 | `pkp` | `vr_watch_recenter` | `1` | `1` `0` | `NXRT_PKP_VR_WATCH_RECENTER` | Hold the small REC button next to the left watch for one second to reset standing position and eye-height offset. |

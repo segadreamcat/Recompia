@@ -85,6 +85,9 @@ constexpr uint8_t kWaterGunSkill = 3;
 constexpr uint64_t kSelectedMove = 0x396a;
 constexpr uint64_t kPlayerForm = 0x5a44;
 constexpr uint16_t kDittoHumanForm = 1;
+constexpr uint16_t kRolloutForm = 206, kGlideAction = 893;
+// Native crafting screen observer, independent of recipe-search modifications.
+constexpr uint64_t kCraftScreenFrame = 0xeec660, kCraftScreenVtable = 0x333cf28;
 constexpr uint64_t kItemNameId = 0x22;           // item record: u16 name id (1..kNameIdMax, for kNameOf)
 constexpr uint16_t kNameIdMax = 3000;
 

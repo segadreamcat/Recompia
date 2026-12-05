@@ -64,6 +64,8 @@ enum class Key : uint8_t {
     VrTwoHandItems,
     VrPhysicalPlanting,
     VrControllerBuilding,
+    VrWaveGreetings,
+    VrPhysicalCrafting,
     VrTouchDialogue,
     VrTargetHaptics,
     VrWatchRecenter,

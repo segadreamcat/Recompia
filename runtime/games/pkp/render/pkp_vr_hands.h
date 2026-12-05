@@ -5,5 +5,6 @@ namespace nxrt::games::pkp {
 extern const Feature kVrHandsFeature;
 namespace vr_hands {
 bool tool_active(int hand);
+bool tool_visible(int hand);
 }
 } // namespace nxrt::games::pkp

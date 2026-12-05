@@ -97,7 +97,7 @@ struct Pad {
 Pad pad();
 uint64_t raw_buttons();
 // Optional application commands from controller shortcuts, consumed by the game on its own frame thread.
-enum Command : uint32_t { kTogglePerspective = 1, kScreenshot = 2 };
+enum Command : uint32_t { kTogglePerspective = 1, kScreenshot = 2, kRightStickTap = 4 };
 void set_shortcuts_enabled(bool enabled);
 // Rotate movement sticks by the physical head facing while the world camera is active.
 void set_head_steering(bool enabled);

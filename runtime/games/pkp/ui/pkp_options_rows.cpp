@@ -350,6 +350,8 @@ const Row kVr[] = {
     key_row("VR Tracked Arms", "Purple hands follow controller grip poses; arms connect to estimated shoulders in first person.", settings::Key::VrHands),
 };
 const Row kVrInteractions[] = {
+    key_row("VR Wave Greetings", "With a nearby Pokemon showing Talk, raise an empty open hand and wave side to side to begin its native greeting.", settings::Key::VrWaveGreetings),
+    key_row("VR Hammer Crafting", "At a native crafting bench, grab the hammer with grip. Three downward strikes on the work pad confirm the current native choice. Recipes and materials follow normal rules.", settings::Key::VrPhysicalCrafting),
     key_row("VR Two-hand Food", "Pass equipped food between hands; hold and release grip to toss it, grip to catch it.", settings::Key::VrTwoHandItems),
     key_row("VR Physical Planting", "Place an equipped seed on the soil with a short hand dwell; native planting validates and consumes it.", settings::Key::VrPhysicalPlanting),
     key_row("VR Controller Building", "Aim building from the held-item controller; wrist turn rotates and trigger places using native rules.", settings::Key::VrControllerBuilding),
@@ -363,13 +365,13 @@ const Row kVrMore[] = {
     key_row("VR Physical Moves", "Look at the target block. Click grip to toggle that hand's tool. It stays enabled at your back or pocket; click off before grabbing devices. Swing Cut/Leafage, punch Rock Smash, or circle both hands for Rototiller. At a Headbutt prompt, pull your head back then nod forward. Buttons still work.", settings::Key::VrWhipCast),
     key_row("VR HUD Size", "In-world HUD size about the centre of the view. 55% brings edge widgets into both eyes. Menus keep their normal size.", settings::Key::VrHudScale, .05, "%.0f%%", 100),
     key_row("VR Sharpness", "Sharpens the actual headset eye images. Start at 65%; lower it if edges shimmer. Does not change render resolution.", settings::Key::VrSharpness, .05, "%.0f%%", 100, "Off"),
-    key_row("VR First Person", "Right-stick click or F11 switches between first person and the normal follow-camera position.", settings::Key::VrFirstPerson),
+    key_row("VR First Person", "Hold and release the right stick, or press F11, to switch first person and the normal follow camera. A short click jumps.", settings::Key::VrFirstPerson),
     key_row("VR Reading Panel", "On: show menus, tutorials and locked dialogue on a raised flat panel. Off: keep the world in stereo when opening the bag or talking.", settings::Key::VrAutoReading),
     key_row("VR Breath Inhale", "Experimental: sustained breath noise on the Quest/Virtual Desktop mic holds Y. Calibrates briefly; audio stays local. The button also works.", settings::Key::VrBreathInhale),
     key_row("VR Breath Sensitivity", "Higher triggers more easily. Lower this if speech or room noise activates inhale.", settings::Key::VrBreathSensitivity, .1, "%.1fx"),
     key_row("VR Swim Eye Height", "First-person eye height at Lapras's face. Purple hands stay hidden.", settings::Key::VrSwimHeight, .05, "%.2f blocks"),
     key_row("VR Swim Eye Forward", "Positive moves slightly ahead of Lapras's face; negative moves back toward its body.", settings::Key::VrSwimForward, .05, "%.2f blocks"),
-    key_row("VR Shortcuts", "Short left-stick click or F12 saves a screenshot. Right-stick click or F11 changes perspective. Hold left stick and tilt for the D-pad; both sticks open Minus.", settings::Key::VrShortcuts),
+    key_row("VR Shortcuts", "Left-stick click/F12 saves a screenshot. Tap the right stick to jump; hold and release it/F11 changes view. Hold left stick and tilt for the D-pad; both sticks open Photo Mode.", settings::Key::VrShortcuts),
 };
 
 const Row kController[] = {

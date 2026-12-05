@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- VR: use the tracked handheld camera when entering native Photo Mode from menus or controller shortcuts. Update: runtime only; existing shaders are retained.
+
+- VR: add a grabbable hammer and physical crafting workbench with native recipe selection and material requirements. Update: runtime only; existing shaders are retained.
+
+- VR: greet nearby creatures with an intentional open-hand wave when the native Talk prompt is available. Update: runtime only; existing shaders are retained.
+
+- VR: add a short right-stick click for jump, separate from grip tool toggles and the held perspective shortcut. Update: runtime only; existing shaders are retained.
+
+- VR: use supplied Strength arm meshes at native Grab prompts, keep transformed hands hidden, and add close Rollout and stable Glide views. Update: runtime only; existing shaders are retained.
+
 - VR: seat held food against the palm surface, turn it with the wrist, and draw it from the same tracked pose as the glove. Update: runtime only; existing shaders are retained.
 
 - VR: retain first-person steering and manual camera control during Surf, and keep the ride offset independent of movement-driven body turns. Update: runtime only; existing shaders are retained.

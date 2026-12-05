@@ -42,7 +42,7 @@ void game_frame(::Ctx *c) {
     if (!xr::wanted())
         return;
     if (!xr::running() || !g.playing || menu_has_selection() || vr_inventory::busy() || vr_handset::busy() || vr_photo::active() ||
-        vr_avatar::swimming() || !settings::get_bool(settings::Key::VrPetting) || !settings::get_bool(settings::Key::VrFirstPerson)) {
+        vr_avatar::body_visible() || !settings::get_bool(settings::Key::VrPetting) || !settings::get_bool(settings::Key::VrFirstPerson)) {
         clear();
         return;
     }

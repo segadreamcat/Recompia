@@ -10,6 +10,7 @@
 #include "input/pkp_vr_locomotion.h"
 #include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_photo.h"
+#include "render/pkp_vr_crafting.h"
 
 #include <atomic>
 #include <cmath>
@@ -194,7 +195,7 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
         if (!guest::read(pos, point, sizeof point)) return 0;
         for (float value : point) if (!std::isfinite(value)) return 0;
         V3 first_eye{point[0], point[1] + static_cast<float>(settings::get_double(settings::Key::VrEyeHeight)) * 100.f, point[2]};
-        const bool riding = first && vr_avatar::swimming();
+        const bool riding = first && vr_avatar::riding();
         if (riding) {
             // Body facing follows the last movement direction. Attaching the
             // seat to it swings the eye around the mount on sideways/back input.
@@ -203,6 +204,10 @@ int place_view(::Ctx* c, uint64_t view, bool follow) {
             first_eye = {point[0] - g.yaw_s * forward,
                          point[1] + static_cast<float>(settings::get_double(settings::Key::VrSwimHeight)) * 100.f,
                          point[2] - g.yaw_c * forward};
+        }
+        if (first && vr_avatar::rolling()) {
+            // The native ball spins; the player's horizon and tracked look do not.
+            first_eye = {point[0] - g.yaw_s * 65.f, point[1] + 70.f, point[2] - g.yaw_c * 65.f};
         }
         g.anchor = first ? first_eye : V3{g.game[0], g.game[1], g.game[2]};
         g.latched_frame = e.frame;
@@ -351,17 +356,17 @@ void game_frame(::Ctx* c) {
     const bool locked = (input_flags & layout::kInputLockBit) != 0;
     // The reading-panel preference applies to selectable screens and tutorial popups too. Opening the bag must not force
     // a mode change when the player chose to stay in the world.
-    if (world && !vr_photo::active() && !vr_handset::active() && !vr_inventory::panel().active && settings::get_bool(settings::Key::VrAutoReading) &&
+    if (world && !vr_photo::active() && !vr_handset::active() && !vr_inventory::panel().active && !vr_crafting::active() && settings::get_bool(settings::Key::VrAutoReading) &&
         ((follow && (input_flags & 0x08)) || g.selection_menu.load(std::memory_order_relaxed) ||
          !g.playing.load(std::memory_order_relaxed) || !play_camera_free() || locked)) world = false;
     const bool swimming=vr_avatar::swimming();
-    if(swimming!=g.swimming) {g.swimming=swimming;NXLOG_I(kTag,"Surf form: %s; native body %s",swimming?"on":"off",swimming?"visible":"first-person fade");}
+    if(swimming!=g.swimming) {g.swimming=swimming;NXLOG_I(kTag,"Surf form: %s; native body %s",swimming?"on":"off",vr_avatar::body_visible()?"visible":"first-person fade");}
     g.scripted = scene && !follow;
-    vr_avatar::update(c, world && (follow || vr_photo::active()) && xr::running() && settings::get_bool(settings::Key::VrFirstPerson) && !vr_avatar::swimming());
+    vr_avatar::update(c, world && (follow || vr_photo::active()) && xr::running() && settings::get_bool(settings::Key::VrFirstPerson) && !vr_avatar::body_visible());
     const bool restore = g.world && !world && g.valid;
     g.world = world;
     xr::set_world_active(world);
-    ui_layer::set_scale(world && xr::running() ? static_cast<float>(settings::get_double(settings::Key::VrHudScale)) : 1.f);
+    ui_layer::set_scale(world && xr::running() && !vr_crafting::active() ? static_cast<float>(settings::get_double(settings::Key::VrHudScale)) : 1.f);
     if (restore && guest::ok(view_block0(), kBlockBytes)) {
         place_view(c, view_block0(), false);
         guest::call(c, g.base + kCameraRebuild, view_block0(), 1, 1, 0, 0, (c->x[31]-0x800) & ~uint64_t{15});

@@ -9,6 +9,7 @@ bool request(float x, float y, uint64_t expected = 0);
 void set_active(bool active);
 void set_dialogue_active(bool active);
 void set_bag_active(bool active);
+void set_crafting_active(bool active);
 struct Target {
     float x0, y0, x1, y1;
     uint64_t identity;

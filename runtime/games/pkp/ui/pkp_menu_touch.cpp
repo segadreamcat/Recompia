@@ -23,7 +23,7 @@ struct State {
     std::atomic<bool> enabled{false}, home{false};
     std::atomic<uint64_t> pad_buttons{0}, pad_until{0};
     Touch touch;
-    bool phone = false, dialogue = false, bag = false;
+    bool phone = false, dialogue = false, bag = false, crafting = false;
     std::vector<Target> targets;
 } g;
 } // namespace
@@ -31,17 +31,17 @@ bool phone_home() { return g.home.load(std::memory_order_relaxed); }
 void set_active(bool active) {
     std::lock_guard lock(g.mutex);
     g.phone = active;
-    g.enabled.store(g.phone || g.dialogue || g.bag);
-    key_guide::enable_taps(g.phone || g.dialogue || g.bag);
+    g.enabled.store(g.phone || g.dialogue || g.bag || g.crafting);
+    key_guide::enable_taps(g.phone || g.dialogue || g.bag || g.crafting);
     if (!active)
         g.home.store(false);
 }
 void set_dialogue_active(bool active) {
     std::lock_guard lock(g.mutex);
     g.dialogue = active;
-    g.enabled.store(g.phone || g.dialogue || g.bag);
-    key_guide::enable_taps(g.phone || g.dialogue || g.bag);
-    if (!active && !g.phone && !g.bag) {
+    g.enabled.store(g.phone || g.dialogue || g.bag || g.crafting);
+    key_guide::enable_taps(g.phone || g.dialogue || g.bag || g.crafting);
+    if (!active && !g.phone && !g.bag && !g.crafting) {
         g.touch = {};
         g.targets.clear();
         g.pad_until.store(0);
@@ -53,14 +53,23 @@ void set_bag_active(bool active) {
     if (g.bag == active)
         return;
     g.bag = active;
-    g.enabled.store(g.phone || g.dialogue || g.bag);
-    key_guide::enable_taps(g.phone || g.dialogue || g.bag);
-    if (!active && !g.phone && !g.dialogue) {
+    g.enabled.store(g.phone || g.dialogue || g.bag || g.crafting);
+    key_guide::enable_taps(g.phone || g.dialogue || g.bag || g.crafting);
+    if (!active && !g.phone && !g.dialogue && !g.crafting) {
         g.targets.clear();
         g.touch = {};
         g.pad_until.store(0);
         g.pad_buttons.store(0);
     }
+}
+void set_crafting_active(bool active) {
+    std::lock_guard lock(g.mutex);
+    if (g.crafting == active) return;
+    g.crafting = active;
+    const bool enabled = g.phone || g.dialogue || g.bag || g.crafting;
+    g.enabled.store(enabled);
+    key_guide::enable_taps(enabled);
+    if (!enabled) { g.touch = {}; g.targets.clear(); g.pad_until.store(0); g.pad_buttons.store(0); }
 }
 size_t targets(Target* out, size_t capacity) {
     std::lock_guard lock(g.mutex);

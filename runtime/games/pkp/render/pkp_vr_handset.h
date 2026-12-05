@@ -7,6 +7,8 @@ extern const Feature kVrHandsetFeature;
 namespace vr_handset {
 bool active();
 bool busy();
+// Relinquish only the physical menu surface; native Photo Mode is already open.
+void stow_for_photo();
 int holding_hand();
 void holding_offset(float out[3]);
 bool captured(int hand);

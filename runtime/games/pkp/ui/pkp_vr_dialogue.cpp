@@ -8,6 +8,7 @@
 #include "nxrt/spatial_mesh.h"
 #include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_camera.h"
+#include "render/pkp_vr_crafting.h"
 #include "render/pkp_vr_hand_mesh.h"
 #include "render/pkp_vr_handset.h"
 #include "render/pkp_vr_photo.h"
@@ -29,7 +30,7 @@ void game_frame(::Ctx*) {
     const auto head = xr::head_view();
     const bool active = xr::running() && head.valid && !g.playing && settings::get_bool(settings::Key::VrTouchDialogue) &&
                         settings::get_bool(settings::Key::VrFirstPerson) && !vr_inventory::busy() && !vr_handset::busy() &&
-                        !vr_photo::active() && !vr_avatar::swimming();
+                        !vr_photo::active() && !vr_crafting::active() && !vr_avatar::riding();
     if (!active || head.reference_epoch != g.epoch) {
         g.placed = false;
         g.armed[0] = g.armed[1] = true;

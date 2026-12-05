@@ -379,6 +379,7 @@ void vr_handset::holding_offset(float out[3]) {
     out[1] = offset.y;
     out[2] = offset.z;
 }
+void vr_handset::stow_for_photo() { close(); g.until = g.pulse = 0; }
 bool vr_handset::busy() { return g.mode != Mode::Closed; }
 bool vr_handset::captured(int hand) { return hand >= 0 && hand < 2 && (g.owned[hand] || g.mode != Mode::Closed); }
 void vr_handset::fingertip(int hand, const float point[3], bool valid) {

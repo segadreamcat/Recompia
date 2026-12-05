@@ -3,6 +3,9 @@
 #include "input/pkp_vr_controls.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_vr_locomotion.h"
+#include "input/pkp_play.h"
+#include "nxrt/input_source.h"
+#include "ui/pkp_menu.h"
 #include "nxrt/key_state.h"
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
@@ -20,6 +23,7 @@ namespace nxrt::games::pkp {
 namespace {
 struct State {
     bool view_key = false, shot_key = false;
+    uint64_t jump_until = 0;
     uint64_t checked_ns = 0, requested_ns = 0;
     std::filesystem::path pending;
     bool eye = false;   // the pending shot is the headset's left eye (xr::request_eye_shot), else the flat game picture
@@ -47,7 +51,7 @@ void game_frame(::Ctx*) {
     // First-person heading lives in the native camera now. Rotating the pad as
     // well would apply physical turning twice; third person retains its pad mode.
     xr::set_head_steering(settings::get_bool(settings::Key::VrHeadSteering) && !settings::get_bool(settings::Key::VrFirstPerson) &&
-                          !vr_avatar::swimming());
+                          !vr_avatar::riding());
     xr::set_pair_rate(settings::get_bool(settings::Key::VrHalfRatePacing) ? 36 : 0);
     xr::set_foveation(settings::get_bool(settings::Key::VrFoveated));
     xr::set_sharpness(static_cast<float>(settings::get_double(settings::Key::VrSharpness)));
@@ -58,6 +62,8 @@ void game_frame(::Ctx*) {
         if (shot_key && !g.shot_key) commands |= xr::kScreenshot;
     } else commands = 0;
     g.view_key = view_key; g.shot_key = shot_key;
+    if ((commands & xr::kRightStickTap) && vr_camera::first_person_active() && play_follow_live() && !menu_has_selection())
+        g.jump_until = qpc::now_ns() + 100000000ull;
     if (commands & xr::kTogglePerspective) {
         const bool first = !settings::get_bool(settings::Key::VrFirstPerson);
         settings::set_bool(settings::Key::VrFirstPerson, first);
@@ -92,6 +98,7 @@ void remove() {
     g = {};
 }
 } // namespace
+uint64_t vr_controls::jump_buttons() { return xr::running() && qpc::now_ns() < g.jump_until ? hid::btn(hid::kBtnR) : 0; }
 const Feature kVrControlsFeature = {
     .name = "vr_controls", .install = &vr_locomotion::install, .remove = &remove, .game_frame = &game_frame};
 }

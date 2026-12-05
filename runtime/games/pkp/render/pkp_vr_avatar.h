@@ -9,5 +9,9 @@ void update(::Ctx *c, bool hide);
 bool swimming(float *heading = nullptr);
 // Human view models must not reveal a natively hidden or transformed player.
 bool hands_visible();
+bool gliding();
+bool rolling();
+bool riding();
+bool body_visible();
 } // namespace vr_avatar
 } // namespace nxrt::games::pkp

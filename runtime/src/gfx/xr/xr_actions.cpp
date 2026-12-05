@@ -184,8 +184,9 @@ void read_actions() {
         }
         if (!lc && st.left_click_was && !st.left_click_used)
             st.commands.fetch_or(kScreenshot, std::memory_order_relaxed);
-        // First / third person: hold the right stick in for most of a second (a quick press, easy to make by accident while turning,
-        // does nothing).
+        if (!rc && st.right_click_was && !st.right_click_used && now-st.right_click_ns < 500000000ull)
+            st.commands.fetch_or(kRightStickTap, std::memory_order_relaxed);
+        // Hold and release the right stick for first / third person. Short centred taps are a separate application command.
         if (!rc && st.right_click_was && !st.right_click_used && now-st.right_click_ns >= 800000000ull && now-st.right_click_ns < 3000000000ull)
             st.commands.fetch_or(kTogglePerspective, std::memory_order_relaxed);
     }

@@ -32,6 +32,7 @@
 #include "input/pkp_vr_action_context.h"
 #include "input/pkp_vr_breath.h"
 #include "input/pkp_vr_controls.h"
+#include "input/pkp_vr_greetings.h"
 #include "input/pkp_vr_feeding.h"
 #include "input/pkp_vr_headbutt.h"
 #include "input/pkp_vr_inventory.h"
@@ -42,6 +43,7 @@
 #include "render/pkp_taa.h"
 #include "render/pkp_vr_avatar.h"
 #include "render/pkp_vr_camera.h"
+#include "render/pkp_vr_crafting.h"
 #include "render/pkp_vr_feedback.h"
 #include "render/pkp_vr_hands.h"
 #include "render/pkp_vr_handset.h"
@@ -150,7 +152,9 @@ constexpr Entry kEntries[] = {
     port(&kVrFeedingFeature),
     port(&kVrPlacementFeature),
     port(&kVrWateringFeature),
+    port(&kVrCraftingFeature),
     port(&kVrDialogueFeature), // Native context and held items reserve input before hand gesture and UI composition.
+    port(&kVrGreetingsFeature),
     port(&kVrPettingFeature),
     port(&kVrHeadbuttFeature), // Native context and head gesture publish input before the hand module merges spatial controls.
     port(&kVrHandsFeature),

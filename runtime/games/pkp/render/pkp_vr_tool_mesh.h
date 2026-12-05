@@ -9,6 +9,7 @@ struct Vertex {
 // Optional user-supplied view-model asset; not game data. Empty when unavailable.
 std::span<const Vertex> food(uint32_t item);
 std::span<const Vertex> boxing();
+std::span<const Vertex> strength(int hand);
 std::span<const Vertex> rototiller(int hand);
 std::span<const Vertex> pokedex();
 std::span<const Vertex> backpack();

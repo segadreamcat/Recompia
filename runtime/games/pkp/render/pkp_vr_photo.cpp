@@ -22,6 +22,7 @@ struct State {
     std::atomic<uint64_t> shot_ns{0};
     bool stowing = false, closing = false;
     uint64_t close_since = 0;
+    bool native_was = false, native_pending = false;
     RigidPose exposure;
     bool active = false, ready = false, trigger_was[2] = {}, grip_was = false, grab_was[2] = {};
     int hand = 1;
@@ -53,8 +54,21 @@ void frame(::Ctx*) {
     }
     if (g.stowing && !g.shot_ns.load())
         vr_photo::end();
-    if (!g.active)
+    const bool native_now = native_photo(), entered = native_now && !g.native_was;
+    g.native_was = native_now;
+    if (entered) g.native_pending = true;
+    if (!native_now) g.native_pending = false;
+    if (!g.active) {
+        // Photo Mode can also be entered from the normal menu or both-stick shortcut.
+        // Wait for a genuine native entry; ending the physical camera must not reopen it.
+        if (g.native_pending && xr::running() && settings::get_bool(settings::Key::VrFirstPerson) &&
+            !vr_inventory::busy()) {
+            vr_handset::stow_for_photo();
+            const int hand = xr::hand_view(1).grip.valid ? 1 : 0;
+            vr_photo::begin(hand);
+        }
         return;
+    }
     if (g.closing) {
         if (!native_photo() || now - g.close_since > 2000000000ull)
             vr_photo::end(true);
@@ -62,7 +76,7 @@ void frame(::Ctx*) {
     }
     const auto head = xr::head_view();
     if (!xr::running() || !head.valid || head.reference_epoch != g.epoch || !settings::get_bool(settings::Key::VrFirstPerson) ||
-        !settings::get_bool(settings::Key::VrBackpack) || vr_handset::busy() || vr_inventory::busy() || (g.ready && !native_photo())) {
+        vr_handset::busy() || vr_inventory::busy() || (g.ready && !native_photo())) {
         vr_photo::end(true);
         return;
     }
@@ -114,7 +128,7 @@ void frame(::Ctx*) {
         g.trigger_was[h] = trigger;
     }
 }
-void install(const FeatureInstall& in) { g.base = in.base; }
+void install(const FeatureInstall& in) { g.base = in.base; g.native_was = g.native_pending = false; }
 void remove() {
     vr_photo::end(true);
     g.base = g.pulse_until = g.buttons = 0;
@@ -129,6 +143,7 @@ bool vr_photo::begin(int hand) {
     g.epoch = head.reference_epoch;
     g.since = qpc::now_ns();
     g.active = true;
+    g.native_pending = false;
     g.stowing = g.closing = false;
     g.ready = native_photo();
     g.grip_was = hv.squeeze > .5f;
@@ -145,6 +160,7 @@ bool vr_photo::begin(int hand) {
     return true;
 }
 void vr_photo::end(bool force) {
+    g.native_pending = false;
     if (!force && g.shot_ns.load()) {
         g.stowing = true;
         return;
