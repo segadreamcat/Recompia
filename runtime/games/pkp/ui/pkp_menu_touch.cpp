@@ -56,6 +56,7 @@ void set_bag_active(bool active) {
     g.enabled.store(g.phone || g.dialogue || g.bag);
     key_guide::enable_taps(g.phone || g.dialogue || g.bag);
     if (!active && !g.phone && !g.dialogue) {
+        g.targets.clear();
         g.touch = {};
         g.pad_until.store(0);
         g.pad_buttons.store(0);
@@ -115,8 +116,9 @@ bool select_target(float x, float y, uint64_t expected) {
             continue;
         if (p.lay != focus.lay)
             continue;
-        if (!target || p.area() < target->area() ||
-            (p.area() == target->area() && std::hypot(p.cx() - x, p.cy() - y) < std::hypot(target->cx() - x, target->cy() - y)))
+        if (!target || p.area() < target->area() - 1.f ||
+            (std::fabs(p.area() - target->area()) <= 1.f &&
+             std::hypot(p.cx() - x, p.cy() - y) < std::hypot(target->cx() - x, target->cy() - y)))
             target = &p;
     }
     if (!target || (expected && target->ptr != expected))
@@ -202,17 +204,17 @@ void frame() {
         }
     g.home.store(is_home, std::memory_order_relaxed);
     g.targets.clear();
-    if (g.dialogue && s.focused >= 0 && static_cast<size_t>(s.focused) < s.panes.size()) {
+    if ((g.dialogue || g.bag) && s.focused >= 0 && static_cast<size_t>(s.focused) < s.panes.size()) {
         const auto& focus = s.panes[s.focused];
         std::vector<const menu_detail::Pane*> candidates;
         for (const auto& p : s.panes) {
             if (p.item && p.lay == focus.lay && p.area() >= 64 && p.area() <= 1920.f * 1080 * .25f &&
                 std::strncmp(p.name, "Null_chara_table_", 17))
                 candidates.push_back(&p);
-            if (candidates.size() > 32)
+            if (candidates.size() > (g.bag ? 96u : 32u))
                 break;
         }
-        if (candidates.size() <= 32)
+        if (candidates.size() <= (g.bag ? 96u : 32u))
             for (const auto* p : candidates) {
                 bool duplicate = false;
                 for (const auto* q : candidates)
@@ -224,7 +226,7 @@ void frame() {
                     g.targets.push_back({p->x0, p->y0, p->x1, p->y1, p->ptr});
             }
         std::sort(g.targets.begin(), g.targets.end(), [](const Target& a, const Target& b) { return a.y0 < b.y0; });
-        if (g.targets.size() > 6)
+        if (g.targets.size() > (g.bag ? 64u : 6u))
             g.targets.clear();
     }
     if (g.touch.pending) {

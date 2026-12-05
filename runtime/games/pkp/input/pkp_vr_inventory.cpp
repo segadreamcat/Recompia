@@ -142,7 +142,7 @@ void game_frame(::Ctx*) {
             g.seen_menu = false;
             g.open_since = 0;
             notices::post("vr-bag",
-                          "Bag: click a free-hand grip away from the bag to change pages. Grip an item or the red camera to take it out.",
+                          "Bag: point and pull trigger, or reach in and grip an item. Choose Take Out in its menu. Grip away from the bag to change pages.",
                           5);
         } else if (!g.grip[g.hand])
             close();
@@ -244,45 +244,85 @@ void game_frame(::Ctx*) {
         std::copy_n(cp, 3, g.panel.center);
         std::copy_n(rp, 3, g.panel.right);
         std::copy_n(up, 3, g.panel.up);
+        menu_touch::Target targets[64];
+        const auto target_count = menu_touch::targets(targets, std::size(targets));
         for (int h = 0; h < 2; ++h) {
             const auto hv = xr::hand_view(h);
             const bool trigger = hv.trigger > .6f, grabbing = hv.squeeze > .6f;
             bool item_contact = false;
-            if (h != g.object.hand() && !acquired[h]) {
-                if (g.tip_valid[h]) {
-                    const auto d = g.tip[h] - center;
-                    const float side = spatial::dot(d, pose.right), y = spatial::dot(d, pose.up), depth = spatial::dot(d, pose.normal);
-                    const bool over =
-                        std::fabs(side) < g.panel.width * .5f && std::fabs(y) < g.panel.height * .5f && depth > -.18f && depth < .14f;
-                    g.panel.item_hover |= over;
-                    item_contact = over;
-                    if (grabbing && !g.grab_was[h] && over && g.panel.open > .9f) {
-                        const float x = (side / g.panel.width + .5f) * 1920.f, canvas_y = (.5f - y / g.panel.height) * 1080.f;
-                        if (menu_touch::request(x, canvas_y)) {
+            if (h != g.object.hand() && !acquired[h] && hv.grip.valid && hv.grip.reference_epoch == head.reference_epoch &&
+                g.panel.open > .9f) {
+                float side = 0, y = 0;
+                bool touching = false, pointing = false, camera = false;
+                // The fingertip curls away during a grip; the palm stays in the
+                // same slot. Accept either position within the bag's opening.
+                const spatial::Vec3 contacts[] = {g.tip[h], spatial::vec(hv.grip.pos)};
+                for (int contact = 0; contact < 2; ++contact) {
+                    if (contact == 0 && !g.tip_valid[h]) continue;
+                    const auto d = contacts[contact] - center;
+                    side = spatial::dot(d, pose.right);
+                    y = spatial::dot(d, pose.up);
+                    const float depth = spatial::dot(d, pose.normal);
+                    if (std::fabs(side) < g.panel.width * .5f && std::fabs(y) < g.panel.height * .5f && depth > -.10f && depth < .12f) {
+                        touching = true;
+                        break;
+                    }
+                }
+                spatial::Vec3 ray_from{}, ray_hit{};
+                if (!touching && hv.aim.valid && hv.aim.reference_epoch == head.reference_epoch) {
+                    ray_from = spatial::vec(hv.aim.pos);
+                    const auto ray = spatial::rotate(hv.aim.quat, {0, 0, -1});
+                    const float denom = spatial::dot(ray, pose.normal);
+                    if (std::fabs(denom) > .01f) {
+                        const float t = spatial::dot(center - ray_from, pose.normal) / denom;
+                        ray_hit = ray_from + ray * t;
+                        const auto d = ray_hit - center;
+                        side = spatial::dot(d, pose.right);
+                        y = spatial::dot(d, pose.up);
+                        pointing = t > .02f && t < 2.5f && std::fabs(side) < g.panel.width * .5f && std::fabs(y) < g.panel.height * .5f;
+                        camera = t > .02f && t < 2.5f && side > g.panel.width * .5f + .03f &&
+                                 side < g.panel.width * .5f + .15f && std::fabs(y) < .065f;
+                    }
+                }
+                const float x = (side / g.panel.width + .5f) * 1920.f, canvas_y = (.5f - y / g.panel.height) * 1080.f;
+                const menu_touch::Target* target = nullptr;
+                float best = 1e30f;
+                if (touching || pointing)
+                    for (size_t i = 0; i < target_count; ++i) {
+                        const auto& t = targets[i];
+                        if (x < t.x0 || x > t.x1 || canvas_y < t.y0 || canvas_y > t.y1) continue;
+                        const float dx = x - (t.x0 + t.x1) * .5f, dy = canvas_y - (t.y0 + t.y1) * .5f;
+                        const float distance = dx * dx + dy * dy;
+                        if (distance < best) { target = &t; best = distance; }
+                    }
+                item_contact = touching || pointing || camera;
+                if (target) {
+                    g.panel.item_hover = g.panel.hovered = true;
+                    g.panel.hover[0] = target->x0 / 1920.f;
+                    g.panel.hover[1] = target->y0 / 1080.f;
+                    g.panel.hover[2] = (target->x1 - target->x0) / 1920.f;
+                    g.panel.hover[3] = (target->y1 - target->y0) / 1080.f;
+                    if ((trigger && !g.trigger_was[h]) || (touching && grabbing && !g.grab_was[h])) {
+                        if (menu_touch::request((target->x0 + target->x1) * .5f, (target->y0 + target->y1) * .5f, target->identity)) {
                             vr_feeding::bag_pick(h);
                             xr::haptic(h, .25f, .04f);
                         }
                     }
                 }
-                if (hv.aim.valid && g.panel.open > .9f) {
-                    const auto ray = spatial::rotate(hv.aim.quat, {0, 0, -1});
-                    const float denom = spatial::dot(ray, pose.normal);
-                    if (std::fabs(denom) > .01f) {
-                        const float t = spatial::dot(center - spatial::vec(hv.aim.pos), pose.normal) / denom;
-                        const auto d = spatial::vec(hv.aim.pos) + ray * t - center;
-                        const float x = spatial::dot(d, pose.right), y = spatial::dot(d, pose.up);
-                        const bool over =
-                            t > 0 && t < 2 && x > g.panel.width * .5f + .03f && x < g.panel.width * .5f + .15f && std::fabs(y) < .065f;
-                        g.panel.camera_hover |= over;
-                        if (over && trigger && !g.trigger_was[h]) {
-                            press(hid::kBtnB, now);
-                            g.mode = Mode::CameraWait;
-                            g.hand = h;
-                            g.since = now;
-                            xr::haptic(h, .25f, .04f);
-                            NXLOG_I("vr", "back bag: camera tile selected");
-                        }
-                    }
+                if (pointing || camera) {
+                    g.panel.pointing = true;
+                    const float from[] = {ray_from.x, ray_from.y, ray_from.z}, to[] = {ray_hit.x, ray_hit.y, ray_hit.z};
+                    std::copy_n(from, 3, g.panel.pointer_from);
+                    std::copy_n(to, 3, g.panel.pointer_to);
+                }
+                g.panel.camera_hover |= camera;
+                if (camera && trigger && !g.trigger_was[h]) {
+                    press(hid::kBtnB, now);
+                    g.mode = Mode::CameraWait;
+                    g.hand = h;
+                    g.since = now;
+                    xr::haptic(h, .25f, .04f);
+                    NXLOG_I("vr", "back bag: camera tile selected");
                 }
             }
             // The bag captures L/R to reserve spatial grips, so explicitly route
@@ -336,7 +376,7 @@ void vr_inventory::merge_input(uint64_t& buttons, uint64_t& capture) {
         if (captured(h))
             capture |= hid::btn(h ? hid::kBtnR : hid::kBtnL);
     if (g.mode != Mode::Closed)
-        capture |= hid::btn(hid::kBtnZR);
+        capture |= hid::btn(hid::kBtnZR) | hid::btn(hid::kBtnZL);
     if (qpc::now_ns() < g.pulse_until)
         buttons |= g.buttons;
 }

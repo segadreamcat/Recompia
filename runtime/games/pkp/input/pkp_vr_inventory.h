@@ -9,7 +9,10 @@ struct Panel {
     int hand = 0;
     float bag_center[3] = {}, open = 0;
     float center[3] = {}, right[3] = {}, up[3] = {0, 1, 0};
-    float width = .676f, height = .38025f;
+    float width = .90f, height = .50625f;
+    bool pointing = false, hovered = false;
+    float pointer_from[3] = {}, pointer_to[3] = {};
+    float hover[4] = {}; // normalized native canvas rectangle
 };
 // Grip ownership persists until release, including after the hand leaves the
 // back reach zone.

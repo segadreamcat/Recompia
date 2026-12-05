@@ -88,7 +88,23 @@ void draw(xr::SpatialScene& scene, const vr_inventory::Panel& panel) {
     const Vec3 camera = center + right * (panel.width * .5f + .09f);
     const RigidPose camera_pose{camera-normal*.015f,right*(-1),up,normal*(-1)};
     vr_camera_model::draw(scene,camera_pose,1,.30f,true);
-    if (panel.item_hover)
-        mesh.quad(center - up * (panel.height * .5f + .012f) + normal * .003f, right, up, .12f, .004f, {.2f, .85f, .5f});
+    const Vec3 highlight{.15f, .95f, .65f};
+    if (panel.hovered) {
+        const auto* r = panel.hover;
+        const auto at = center + right * ((r[0] + r[2] * .5f - .5f) * panel.width) +
+                        up * ((.5f - r[1] - r[3] * .5f) * panel.height) + normal * .005f;
+        const float w = r[2] * panel.width, h = r[3] * panel.height;
+        mesh.quad(at + up * (h * .5f), right, up, w, .003f, highlight);
+        mesh.quad(at - up * (h * .5f), right, up, w, .003f, highlight);
+        mesh.quad(at + right * (w * .5f), right, up, .003f, h, highlight);
+        mesh.quad(at - right * (w * .5f), right, up, .003f, h, highlight);
+    }
+    if (panel.pointing) {
+        const auto from = vec(panel.pointer_from), to = vec(panel.pointer_to) + normal * .006f;
+        const auto across = norm(cross(to - from, normal)) * .0015f;
+        mesh.triangle(from - across, to - across, to + across, highlight);
+        mesh.triangle(from - across, to + across, from + across, highlight);
+        mesh.rounded_box(to, right, up, .009f, .009f, .002f, .0045f, highlight);
+    }
 }
 } // namespace nxrt::games::pkp::vr_backpack

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VR: enlarge backpack slots and add controller pointing, trigger selection and palm grips with a target outline; retain native item menus and page controls. Update: runtime only; existing shaders are retained.
+
 - VR: refill remaining held seeds after planting and drop visible seeds toward the accepted soil target on a confirmed native plant. Update: runtime only; existing shaders are retained.
 
 - VR: stop missed food tosses at native terrain faces and show a short ground splat. Update: runtime only; existing shaders are retained.
