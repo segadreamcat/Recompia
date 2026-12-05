@@ -5,7 +5,7 @@ name: PokopiaVR build
 on:
   workflow_dispatch:
   push:
-    branches: [pokopia-vr, pokopia-vr-14]
+    branches: [pokopia-vr, pokopia-vr-14, claude-hybrid]
 
 env:
   LLVM_VERSION: 23.1.4
@@ -149,7 +149,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "vr-test-${{ github.run_number }}"
+          $tag = "${{ github.ref_name == 'claude-hybrid' && 'hybrid' || 'vr-test' }}-${{ github.run_number }}"
           $zip = Join-Path $env:RUNNER_TEMP 'PokopiaVR-windows-x64.zip'
           Compress-Archive -Path (Join-Path $env:RUNNER_TEMP 'PokopiaVR\*') -DestinationPath $zip -Force
           gh release create $tag $zip (Join-Path $env:RUNNER_TEMP 'PokopiaVR\pkp_rt.dll') -R ${{ github.repository }} --target ${{ github.sha }} --prerelease `
